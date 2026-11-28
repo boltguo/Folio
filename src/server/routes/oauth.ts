@@ -263,19 +263,23 @@ function renderHtml(
   title: string,
   body: string,
   status = 200,
+  extraHead = "",
 ) {
   c.header("Cache-Control", "no-store");
   c.header("X-Frame-Options", "DENY");
   c.header("X-Content-Type-Options", "nosniff");
+  // Omit form-action: Chromium enforces form-action across 302 OAuth callback
+  // redirects and downstream client hops, blocking valid consent submissions.
   c.header(
     "Content-Security-Policy",
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
   );
   const html = `<!doctype html>
 <html lang="${isChinese(c) ? "zh-CN" : "en"}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+${extraHead}
 <title>${escapeHtml(title)} — Folio</title>
 <style>
   :root{color-scheme:light dark;--bg:#f8fafc;--card:#ffffff;--fg:#0f172a;--muted:#475569;--border:#e2e8f0;--accent:#2563eb;--accent-fg:#ffffff;--warn-bg:#fef3c7;--warn-fg:#92400e;--err-bg:#fee2e2;--err-fg:#991b1b}
@@ -535,6 +539,29 @@ async function validateAuthorizeRequest(
   };
 }
 
+function renderSameSiteBounce(c: Context<AppEnv>, nextPath: string) {
+  const zh = isChinese(c);
+  const title = zh ? "正在检查登录状态…" : "Checking your Folio session…";
+  const body = `
+    <h1>${escapeHtml(title)}</h1>
+    <p class="sub">${escapeHtml(
+      zh
+        ? "正在确认浏览器中已有的 Folio 登录状态，请稍候。"
+        : "Confirming your existing Folio session. You will be redirected automatically.",
+    )}</p>
+    <p class="meta"><a href="${escapeHtml(nextPath)}">${escapeHtml(
+      zh ? "如果没有自动跳转，点此继续" : "Continue",
+    )}</a></p>
+  `;
+  return renderHtml(
+    c,
+    title,
+    body,
+    200,
+    `<meta http-equiv="refresh" content="0;url=${escapeHtml(nextPath)}">`,
+  );
+}
+
 app.get("/oauth/authorize", async (c) => {
   const checked = await validateAuthorizeRequest(c.env, {
     responseType: c.req.query("response_type") || "",
@@ -557,7 +584,20 @@ app.get("/oauth/authorize", async (c) => {
     c.env,
     c.req.header("Cookie"),
   );
-  if (!session) return renderLoginPage(c, checked.client, checked.params);
+  if (!session) {
+    // SameSite=Strict cookies are withheld on initial cross-site top-level GETs.
+    // A single same-origin meta-refresh turns the navigation same-origin without
+    // weakening SameSite=Strict, so already-signed-in users skip re-login.
+    const url = new URL(c.req.url);
+    if (
+      c.req.header("Sec-Fetch-Site") === "cross-site" &&
+      !url.searchParams.has("_same_site")
+    ) {
+      url.searchParams.set("_same_site", "1");
+      return renderSameSiteBounce(c, `/oauth/authorize?${url.searchParams}`);
+    }
+    return renderLoginPage(c, checked.client, checked.params);
+  }
   const csrf = await signOAuthCsrf(
     session.sessionHash,
     checked.client.client_id,
