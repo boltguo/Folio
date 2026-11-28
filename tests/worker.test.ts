@@ -443,6 +443,8 @@ describe("receiving mail", () => {
     await seedMailbox();
     for (const [to, rawSize] of [
       ["unknown@example.com", 1],
+      ["unknown+tag@example.com", 1],
+      ["+tag@example.com", 1],
       ["inbox@example.com", 30 * 1024 * 1024],
     ] as const) {
       const reject = vi.fn();
@@ -468,6 +470,59 @@ describe("receiving mail", () => {
         }>()
       )?.n,
     ).toBe(0);
+  });
+  it("routes plus-addressed (+tag) recipients to their base mailbox while honoring exact mailbox matches", async () => {
+    const headers = await authorized();
+    await seedMailbox();
+    await env.DB.prepare(
+      "UPDATE mailboxes SET forward_enabled=1,forward_to='target@example.net' WHERE id='mailbox'",
+    ).run();
+    const bccOnlyRaw = new TextEncoder().encode(
+      "From: Billing <billing@example.net>\r\nMessage-ID: <plus-bcc@example.net>\r\nSubject: Invoice\r\nContent-Type: text/plain\r\n\r\nMonthly invoice",
+    ).buffer;
+    const reject = vi.fn();
+    const forward = vi.fn().mockResolvedValue(undefined);
+    await worker.email(
+      {
+        to: "Inbox+GitHub@Example.COM",
+        from: "billing@example.net",
+        raw: new Response(bccOnlyRaw).body!,
+        rawSize: bccOnlyRaw.byteLength,
+        headers: new Headers(),
+        setReject: reject,
+        forward,
+        reply: vi.fn(),
+      },
+      env,
+    );
+    expect(reject).not.toHaveBeenCalled();
+    expect(forward).toHaveBeenCalledWith("target@example.net");
+    const list = await (
+      await request("/messages?folder=inbox", { headers })
+    ).json<MessagePage>();
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0].mailbox_email).toBe("inbox@example.com");
+    expect(list.items[0].to_addresses).toEqual(["inbox+github@example.com"]);
+
+    // An explicitly configured disabled plus-address mailbox must not fall back to the base mailbox.
+    await env.DB.prepare(
+      "INSERT INTO mailboxes(id,domain_id,local_part,email,enabled,created_at) VALUES('vip','domain','inbox+vip','inbox+vip@example.com',0,1)",
+    ).run();
+    const vipReject = vi.fn();
+    await worker.email(
+      {
+        to: "inbox+vip@example.com",
+        from: "sender@example.net",
+        raw: new Response(mail("<vip@example.net>")).body!,
+        rawSize: mail("<vip@example.net>").byteLength,
+        headers: new Headers(),
+        setReject: vipReject,
+        forward: vi.fn(),
+        reply: vi.fn(),
+      },
+      env,
+    );
+    expect(vipReject).toHaveBeenCalledOnce();
   });
   it("deduplicates no-ID messages and preserves the original raw mail for repeated Message-IDs", async () => {
     await seedMailbox();

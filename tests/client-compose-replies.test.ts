@@ -46,6 +46,20 @@ describe("reply all", () => {
       ]).to[0],
     ).toBe("author@example.net");
   });
+  it("excludes plus-addressed aliases of owned mailboxes from reply all", () => {
+    expect(
+      replyAllRecipients(
+        message({
+          to_addresses: ["me+github@personal.example", "Colleague@example.net"],
+          cc_addresses: ["me+billing@work.example", "friend@example.net"],
+        }),
+        ["me@personal.example", "me@work.example"],
+      ),
+    ).toEqual({
+      to: ["support@example.net", "Colleague@example.net"],
+      cc: ["friend@example.net"],
+    });
+  });
   it("continues sent group conversations using original To/Cc and never its Reply-To or Bcc", () => {
     expect(
       replyAllRecipients(

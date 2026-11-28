@@ -74,6 +74,7 @@ app.post("/failures/:id/replay", async (c) => {
     mailbox,
     await raw.arrayBuffer(),
     raw.customMetadata?.envelopeFrom || "",
+    raw.customMetadata?.recipient || failure.recipient,
   );
   await c.env.DB.prepare(
     "UPDATE inbound_failures SET resolved_at=? WHERE raw_object_key=?",
