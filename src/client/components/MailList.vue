@@ -12,6 +12,7 @@ import UTabs from "@nuxt/ui/components/Tabs.vue";
 import USkeleton from "@nuxt/ui/components/Skeleton.vue";
 import { Star, Paperclip, Inbox } from "lucide-vue-next";
 import { useMailStore } from "../stores/mail";
+import { deliveryStatusColor } from "../lib/workspace";
 import type { Domain, Mailbox } from "../../shared/types";
 const props = defineProps<{
   title: string;
@@ -276,11 +277,7 @@ const status = (value: string) =>
               class="size-3 text-dimmed shrink-0"
             /><UBadge
               v-if="m.direction === 'outbound'"
-              :color="
-                ['failed', 'unknown', 'bounced'].includes(m.status)
-                  ? 'error'
-                  : 'neutral'
-              "
+              :color="deliveryStatusColor(m.status)"
               variant="soft"
               size="sm"
               >{{ status(m.status) }}</UBadge

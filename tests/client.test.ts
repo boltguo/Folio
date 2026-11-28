@@ -1,5 +1,6 @@
 import {
   composeSender,
+  deliveryStatusColor,
   hasComposeContent,
   mailboxesForDomain,
 } from "../src/client/lib/workspace";
@@ -236,6 +237,21 @@ describe("workspace interactions", () => {
     expect(mailboxesForDomain(mailboxes, "")).toEqual(mailboxes);
     expect(mailboxesForDomain(mailboxes, "missing")).toEqual([]);
     expect(mailboxes).toHaveLength(3);
+  });
+  it("maps outbound delivery outcomes to consistent badge colors", () => {
+    for (const status of [
+      "failed",
+      "unknown",
+      "bounced",
+      "suppressed",
+      "partial_failed",
+    ])
+      expect(deliveryStatusColor(status)).toBe("error");
+    expect(deliveryStatusColor("delivered")).toBe("success");
+    for (const status of ["delayed", "partial_delivered"])
+      expect(deliveryStatusColor(status)).toBe("warning");
+    for (const status of ["pending", "sent"])
+      expect(deliveryStatusColor(status)).toBe("neutral");
   });
 });
 

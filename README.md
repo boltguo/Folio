@@ -182,7 +182,7 @@ Enter secrets at the prompt, not in ordinary `vars`. `secret put` deploys the se
 2. Reply from that address in Folio and confirm the external mailbox receives it.
 3. Check successful webhook delivery in Resend and the corresponding delivery status in Folio. **Submitted does not mean delivered.**
 
-For missing incoming mail, check Cloudflare DNS / routing, Folio's domain receiving switch, the mailbox's enabled state and incoming mail issues in Settings. For sending failures, check Resend verification, the API key and Folio's sending switch. Settings only checks whether secrets are present, not whether they are valid or the services work.
+For missing incoming mail, check Cloudflare DNS / routing, Folio's domain receiving switch, the mailbox's enabled state and incoming mail issues in Settings. For sending failures, click **Check Resend** in Settings to verify the API key and Resend domain status, and confirm Folio's sending switch is enabled; the default status badges only check whether secrets are present, and webhook delivery still requires a live test.
 
 ## Updates
 

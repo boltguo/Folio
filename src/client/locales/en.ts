@@ -401,6 +401,7 @@ const en = {
     MAILBOX_TOO_LONG: "The email address is too long.",
     MAILBOX_EXISTS: "This mailbox already exists.",
     FORWARD_TARGET: "Enter a different forwarding destination.",
+    FORWARD_LOOP: "This forwarding destination creates a forwarding loop.",
     MAILBOX_HAS_MAIL:
       "This mailbox contains mail. Disable it instead to preserve its history.",
     RESEND_CONFIG: "Configure RESEND_API_KEY before sending.",

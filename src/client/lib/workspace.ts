@@ -35,3 +35,17 @@ export function composeSender(
   if (preferredId) return available.find((m) => m.id === preferredId)?.id || "";
   return available[0]?.id || "";
 }
+
+export function deliveryStatusColor(
+  status: string,
+): "error" | "success" | "warning" | "neutral" {
+  if (
+    ["failed", "unknown", "bounced", "suppressed", "partial_failed"].includes(
+      status,
+    )
+  )
+    return "error";
+  if (status === "delivered") return "success";
+  if (["delayed", "partial_delivered"].includes(status)) return "warning";
+  return "neutral";
+}

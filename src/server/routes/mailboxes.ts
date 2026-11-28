@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { Env, Variables } from "../types";
 import { id, now } from "../lib";
+import { baseRecipient, findMailbox } from "../services/inbound";
 import { emailAddress, headerText } from "../validation";
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -11,6 +12,28 @@ const options = z.object({
   forwardEnabled: z.boolean().optional(),
   forwardTo: emailAddress.nullable().optional(),
 });
+
+async function hasForwardingCycle(
+  env: Env,
+  sourceEmail: string,
+  targetEmail: string,
+): Promise<boolean> {
+  const source = sourceEmail.toLowerCase().trim();
+  const visited = new Set<string>([source]);
+  let current = targetEmail.toLowerCase().trim();
+  for (let hops = 0; hops < 50; hops++) {
+    if (visited.has(current)) return true;
+    const next = await findMailbox(env, current);
+    if (!next) return baseRecipient(current) === source;
+    const nextEmail = next.email.toLowerCase();
+    if (visited.has(nextEmail)) return true;
+    visited.add(nextEmail);
+    if (!next.forward_enabled || !next.forward_to) return false;
+    current = next.forward_to.toLowerCase().trim();
+  }
+  return true;
+}
+
 app.get("/", async (c) => {
   const rows = await c.env.DB.prepare(
     `SELECT b.*,d.name domain_name,d.sending_enabled domain_sending_enabled,(SELECT COUNT(*) FROM messages m WHERE m.mailbox_id=b.id AND m.direction='inbound') received_count,(SELECT COUNT(*) FROM messages m WHERE m.mailbox_id=b.id AND m.direction='inbound' AND m.is_read=0 AND m.is_deleted=0) unread_count FROM mailboxes b JOIN domains d ON d.id=b.domain_id ORDER BY d.name,b.local_part`,
@@ -51,6 +74,18 @@ app.post("/", async (c) => {
       {
         error: "A different forwarding destination is required",
         code: "FORWARD_TARGET",
+      },
+      400,
+    );
+  if (
+    b.forwardEnabled &&
+    b.forwardTo &&
+    (await hasForwardingCycle(c.env, email, b.forwardTo))
+  )
+    return c.json(
+      {
+        error: "This forwarding destination creates a forwarding loop",
+        code: "FORWARD_LOOP",
       },
       400,
     );
@@ -96,6 +131,18 @@ app.patch("/:id", async (c) => {
       {
         error: "A different forwarding destination is required",
         code: "FORWARD_TARGET",
+      },
+      400,
+    );
+  if (
+    forwarding &&
+    target &&
+    (await hasForwardingCycle(c.env, row.email, target))
+  )
+    return c.json(
+      {
+        error: "This forwarding destination creates a forwarding loop",
+        code: "FORWARD_LOOP",
       },
       400,
     );

@@ -4,16 +4,13 @@ import { useI18n } from "vue-i18n";
 import UBadge from "@nuxt/ui/components/Badge.vue";
 import UButton from "@nuxt/ui/components/Button.vue";
 import type { MessageDetail } from "../../shared/types";
+import { deliveryStatusColor } from "../lib/workspace";
 
 const props = defineProps<{ message: MessageDetail; retrying: boolean }>();
 defineEmits<{ retry: [] }>();
 const { t, te } = useI18n();
 const status = (value: string) =>
   te(`status.${value}`) ? t(`status.${value}`) : value;
-const failed = (value: string) =>
-  ["failed", "unknown", "bounced", "suppressed", "partial_failed"].includes(
-    value,
-  );
 const canRetry = computed(
   () =>
     !props.message.provider_message_id &&
@@ -27,10 +24,7 @@ const canRetry = computed(
     class="mb-5 p-3 rounded-lg bg-elevated text-xs space-y-3"
     :aria-label="t('mail.deliveryStatus')"
   >
-    <UBadge
-      :color="failed(message.status) ? 'error' : 'neutral'"
-      variant="soft"
-    >
+    <UBadge :color="deliveryStatusColor(message.status)" variant="soft">
       {{ status(message.status) }}
     </UBadge>
     <p v-if="message.send_error" class="break-words">
@@ -51,7 +45,7 @@ const canRetry = computed(
             {{ t(`compose.${recipient.recipient_type}`) }}
           </span>
           <UBadge
-            :color="failed(recipient.status) ? 'error' : 'neutral'"
+            :color="deliveryStatusColor(recipient.status)"
             variant="soft"
             size="sm"
           >

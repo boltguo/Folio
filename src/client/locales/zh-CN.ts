@@ -380,6 +380,7 @@ export default {
     MAILBOX_TOO_LONG: "邮箱地址过长。",
     MAILBOX_EXISTS: "邮箱已存在。",
     FORWARD_TARGET: "请输入一个不同的转发目标邮箱。",
+    FORWARD_LOOP: "该转发目标会形成循环转发，请更换其他邮箱。",
     MAILBOX_HAS_MAIL: "此邮箱仍有邮件，请改为禁用以保留历史记录。",
     RESEND_CONFIG: "请先配置 RESEND_API_KEY，再发送邮件。",
     SENDER_DISABLED: "请先启用发件邮箱和域名的发件能力。",

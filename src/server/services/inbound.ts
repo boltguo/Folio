@@ -10,7 +10,7 @@ export interface ReceivingMailbox {
   forward_enabled: number;
   forward_to: string | null;
 }
-function baseRecipient(recipient: string): string | null {
+export function baseRecipient(recipient: string): string | null {
   const at = recipient.lastIndexOf("@");
   if (at <= 0) return null;
   const local = recipient.slice(0, at);
