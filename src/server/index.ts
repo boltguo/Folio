@@ -14,6 +14,7 @@ import send from "./routes/send";
 import settings from "./routes/settings";
 import webhooks from "./routes/webhooks";
 import oauth from "./routes/oauth";
+import mcp from "./routes/mcp";
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 app.use(
@@ -43,6 +44,7 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 app.route("/", oauth);
+app.route("/mcp", mcp);
 app.get("/api/health", (c) => c.json({ ok: true, service: "folio" }));
 app.route("/api/v1/auth", auth);
 app.route("/api/v1/webhooks", webhooks);
