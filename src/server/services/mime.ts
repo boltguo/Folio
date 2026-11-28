@@ -67,3 +67,28 @@ export function messageSnippet(
   if (plain) return plain.slice(0, maxLength);
   return html ? htmlToSnippet(html, maxLength) : "";
 }
+
+export function formatFromAddress(
+  displayName: string | null | undefined,
+  email: string,
+): string {
+  const trimmed = (displayName || "").trim();
+  if (!trimmed) return email;
+  if (/^[\x20-\x7e]+$/.test(trimmed))
+    return `${JSON.stringify(trimmed)} <${email}>`;
+  const encoder = new TextEncoder();
+  const words: string[] = [];
+  let chunk: number[] = [];
+  const flush = () => {
+    if (!chunk.length) return;
+    words.push(`=?UTF-8?B?${btoa(String.fromCharCode(...chunk))}?=`);
+    chunk = [];
+  };
+  for (const character of trimmed) {
+    const bytes = encoder.encode(character);
+    if (chunk.length + bytes.length > 45) flush();
+    chunk.push(...bytes);
+  }
+  flush();
+  return `${words.join(" ")} <${email}>`;
+}
