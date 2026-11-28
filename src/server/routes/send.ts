@@ -14,6 +14,7 @@ import {
   deliveryRecipients,
   seedDeliveryStatements,
 } from "../services/deliveries";
+import { messageSnippet } from "../services/mime";
 
 type AppEnv = { Bindings: Env; Variables: Variables };
 interface SendRecord {
@@ -466,7 +467,7 @@ app.post("/", async (c) => {
       JSON.stringify(b.cc),
       JSON.stringify(b.bcc),
       payload.subject,
-      (b.text || "").slice(0, 220),
+      messageSnippet(b.text, b.html),
       textKey,
       htmlKey,
       JSON.stringify(b.replyTo ? [b.replyTo] : []),

@@ -1,6 +1,6 @@
 import type { Env } from "../types";
 import { id, now, safeFilename } from "../lib";
-import { emailAddresses, parseEmail } from "./mime";
+import { emailAddresses, messageSnippet, parseEmail } from "./mime";
 
 export interface ReceivingMailbox {
   id: string;
@@ -106,7 +106,7 @@ export async function storeInbound(
         JSON.stringify(emailAddresses(parsed.cc)),
         JSON.stringify(emailAddresses(parsed.bcc)),
         parsed.subject || "(no subject)",
-        text.replace(/\s+/g, " ").trim().slice(0, 220),
+        messageSnippet(text, parsed.html),
         textKey,
         htmlKey,
         rawKey,

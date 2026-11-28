@@ -104,4 +104,45 @@ describe("practical literal mail search", () => {
         ),
       ).toEqual([folder]);
   });
+
+  it("extracts a clean searchable snippet from HTML-only incoming mail", async () => {
+    const { findMailbox, storeInbound } =
+      await import("../src/server/services/inbound");
+    const mailbox = (await findMailbox(env, "inbox@example.com"))!;
+    const raw = new TextEncoder().encode(
+      [
+        "From: Security <noreply@example.net>",
+        "To: inbox@example.com",
+        "Message-ID: <html-only-snippet@example.net>",
+        "Subject: Verification code",
+        "Content-Type: text/html; charset=utf-8",
+        "",
+        "<html><head><title>Hidden title</title><style>.x{color:red}</style></head>",
+        "<body><!-- comment --><p>Your code is <b>482910</b> &amp; expires in 5&#x20;min.</p>",
+        "<script>ignored()</script></body></html>",
+      ].join("\r\n"),
+    );
+    const saved = await storeInbound(
+      env,
+      mailbox,
+      raw.buffer,
+      "noreply@example.net",
+    );
+    const result = await search("482910");
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].id).toBe(saved.id);
+    expect(result.items[0].snippet).toBe(
+      "Your code is 482910 & expires in 5 min.",
+    );
+  });
+
+  it("prefers plain text over HTML when both parts exist", async () => {
+    const { messageSnippet } = await import("../src/server/services/mime");
+    expect(
+      messageSnippet("Plain   preview", "<p>HTML preview</p>"),
+    ).toBe("Plain preview");
+    expect(
+      messageSnippet("   ", "<p>A &amp;lt; B</p><p>Next</p>"),
+    ).toBe("A &lt; B Next");
+  });
 });
