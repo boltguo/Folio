@@ -27,6 +27,7 @@ export interface Attachment {
   filename: string;
   content_type: string;
   size: number;
+  content_id?: string | null;
 }
 
 export interface MailMessage {
@@ -119,4 +120,20 @@ export interface ComposeAttachment {
   filename: string;
   content: string;
   contentType: string;
+}
+
+export interface ResendDomainCheck {
+  id: string;
+  name: string;
+  folioSendingEnabled: boolean;
+  resendStatus: string | null;
+  resendSendingEnabled: boolean | null;
+  ready: boolean;
+}
+
+export interface ResendCheckResult {
+  ok: boolean;
+  keyStatus: "missing" | "valid" | "sending_only" | "invalid" | "error";
+  detail?: string;
+  domains: ResendDomainCheck[];
 }

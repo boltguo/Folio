@@ -9,18 +9,32 @@ export function replyRecipients(message: MessageDetail): string[] {
     : [message.from_address];
 }
 
+function baseAddress(address: string): string {
+  const at = address.lastIndexOf("@");
+  if (at <= 0) return address;
+  const local = address.slice(0, at);
+  const plus = local.indexOf("+");
+  return plus > 0 ? `${local.slice(0, plus)}${address.slice(at)}` : address;
+}
+
 export function replyAllRecipients(
   message: MessageDetail,
   ownAddresses: string[],
 ): { to: string[]; cc: string[] } {
-  const excluded = new Set(
+  const owned = new Set(
     ownAddresses.map((address) => address.trim().toLowerCase()),
   );
+  const seen = new Set(owned);
   const take = (addresses: string[]) =>
     addresses.filter((address) => {
       const normalized = address.trim().toLowerCase();
-      if (!normalized || excluded.has(normalized)) return false;
-      excluded.add(normalized);
+      if (
+        !normalized ||
+        seen.has(normalized) ||
+        owned.has(baseAddress(normalized))
+      )
+        return false;
+      seen.add(normalized);
       return true;
     });
   const to = take([...replyRecipients(message), ...message.to_addresses]);

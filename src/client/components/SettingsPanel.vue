@@ -12,10 +12,16 @@ import {
 } from "lucide-vue-next";
 import LanguageSelect from "./LanguageSelect.vue";
 import { useMailStore } from "../stores/mail";
+import type { ResendCheckResult } from "../../shared/types";
+defineProps<{
+  checkingResend: boolean;
+  resendCheck: ResendCheckResult | null;
+}>();
 const emit = defineEmits<{
   password: [];
   logout: [];
   failure: [id: string, action: "replay" | "dismiss"];
+  checkResend: [];
 }>();
 const store = useMailStore();
 const { t, locale } = useI18n();
@@ -76,9 +82,27 @@ const date = (value: number) =>
     </div>
     <UCard :ui="{ ...cardUi, body: 'p-0 sm:p-0', footer: 'px-5 py-3' }">
       <template #header
-        ><div class="flex items-center gap-2.5">
-          <Send class="size-4 text-muted" />
-          <h2 class="text-sm font-semibold">{{ t("settings.sending") }}</h2>
+        ><div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <Send class="size-4 text-muted" />
+            <h2 class="text-sm font-semibold">{{ t("settings.sending") }}</h2>
+          </div>
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-activity"
+            :loading="checkingResend"
+            :disabled="!store.resendConfigured"
+            @click="emit('checkResend')"
+            >{{
+              t(
+                checkingResend
+                  ? "settings.checkingResend"
+                  : "settings.checkResend",
+              )
+            }}</UButton
+          >
         </div></template
       >
       <dl class="divide-y divide-default">
@@ -86,8 +110,9 @@ const date = (value: number) =>
           <dt>
             <span class="block text-sm font-medium">{{
               t("ui.sendService")
-            }}</span
-            ><span class="block text-xs text-muted mt-1">Resend API</span>
+            }}</span><span class="block text-xs text-muted mt-1"
+              >Resend API</span
+            >
           </dt>
           <dd>
             <UBadge
@@ -107,8 +132,7 @@ const date = (value: number) =>
           <dt>
             <span class="block text-sm font-medium">{{
               t("ui.deliveryUpdates")
-            }}</span
-            ><span class="block text-xs text-muted mt-1">Webhook</span>
+            }}</span><span class="block text-xs text-muted mt-1">Webhook</span>
           </dt>
           <dd>
             <UBadge
@@ -125,6 +149,61 @@ const date = (value: number) =>
           </dd>
         </div>
       </dl>
+      <div
+        v-if="resendCheck"
+        class="border-t border-default px-5 py-4 space-y-3 text-xs"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <UBadge
+            :color="
+              resendCheck.keyStatus === 'valid'
+                ? 'success'
+                : resendCheck.keyStatus === 'sending_only'
+                  ? 'info'
+                  : 'error'
+            "
+            variant="subtle"
+            >{{ t(`settings.resendStatus.${resendCheck.keyStatus}`) }}</UBadge
+          >
+        </div>
+        <p
+          v-if="resendCheck.detail && !resendCheck.ok"
+          class="text-muted break-words"
+        >
+          {{ resendCheck.detail }}
+        </p>
+        <ul
+          v-if="resendCheck.domains.length"
+          class="divide-y divide-default rounded-lg border border-default"
+        >
+          <li
+            v-for="domain in resendCheck.domains"
+            :key="domain.id"
+            class="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+          >
+            <span class="font-medium text-highlighted break-all">{{
+              domain.name
+            }}</span>
+            <UBadge
+              :color="domain.ready ? 'success' : 'warning'"
+              variant="subtle"
+              size="sm"
+              >{{
+                domain.ready
+                  ? t("settings.resendDomainReady")
+                  : !domain.resendStatus
+                    ? t("settings.resendDomainNotAdded")
+                    : domain.resendStatus === "verified" &&
+                        domain.resendSendingEnabled === false
+                      ? t("settings.resendDomainDisabled")
+                      : t("settings.resendDomainPending", {
+                          status: domain.resendStatus,
+                        })
+              }}</UBadge
+            >
+          </li>
+        </ul>
+      </div>
       <template #footer
         ><p class="text-xs text-muted leading-5">
           {{ t("settings.configHint") }}
@@ -161,8 +240,9 @@ const date = (value: number) =>
           class="p-5 space-y-3"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <b class="text-sm font-medium break-all">{{ failure.recipient }}</b
-            ><time class="text-xs text-muted">{{
+            <b class="text-sm font-medium break-all">{{
+              failure.recipient
+            }}</b><time class="text-xs text-muted">{{
               date(failure.created_at)
             }}</time>
           </div>
@@ -177,8 +257,7 @@ const date = (value: number) =>
               color="neutral"
               variant="outline"
               @click="emit('failure', failure.id, 'replay')"
-              >{{ t("settings.replay") }}</UButton
-            ><UButton
+              >{{ t("settings.replay") }}</UButton><UButton
               size="sm"
               color="neutral"
               variant="ghost"

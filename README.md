@@ -182,7 +182,7 @@ Enter secrets at the prompt, not in ordinary `vars`. `secret put` deploys the se
 2. Reply from that address in Folio and confirm the external mailbox receives it.
 3. Check successful webhook delivery in Resend and the corresponding delivery status in Folio. **Submitted does not mean delivered.**
 
-For missing incoming mail, check Cloudflare DNS / routing, Folio's domain receiving switch, the mailbox's enabled state and incoming mail issues in Settings. For sending failures, check Resend verification, the API key and Folio's sending switch. Settings only checks whether secrets are present, not whether they are valid or the services work.
+For missing incoming mail, check Cloudflare DNS / routing, Folio's domain receiving switch, the mailbox's enabled state and incoming mail issues in Settings. For sending failures, click **Check Resend** in Settings to verify the API key and Resend domain status, and confirm Folio's sending switch is enabled; the default status badges only check whether secrets are present, and webhook delivery still requires a live test.
 
 ## Updates
 
@@ -248,18 +248,19 @@ Open the URL printed in the terminal. `setup:local` creates `.dev.vars` with an 
 ## Everyday use
 
 - **Drafts:** one current draft is automatically saved in this browser, including attachments. Closing the composer keeps it; the trash button discards it. Signing out keeps the local draft, which is restored after signing in. The composer shows whether saving succeeded. Storage failures and edits from another tab are reported instead of silently overwriting a draft; sending waits until the original request and retry key are saved.
-- **Replies:** Reply all excludes your own mailbox addresses and never includes Bcc recipients. Replies and forwards quote the text of HTML-only mail as well as plain-text mail.
-- **Search:** searches the current folder for subjects, sender names and addresses, To / Cc / Bcc addresses, message previews and attachment filenames. It does not index the full message body.
+- **Replies and forwarding:** Reply all excludes your own mailbox addresses (including `+tag` aliases) and never includes Bcc recipients. Replies and forwards quote the text of HTML-only mail as well as plain-text mail; forwarding automatically includes original attachments within the 10-file / 10 MiB limit.
+- **Plus addressing:** incoming mail sent to `mailbox+tag@domain` routes to `mailbox@domain` when no exact mailbox matches (requires a catch-all rule to the Worker in Cloudflare Email Routing).
+- **Search:** searches the current folder for subjects, sender names and addresses, To / Cc / Bcc addresses, message previews (including HTML-only mail) and attachment filenames. It does not index the full message body.
 - **Original mail:** incoming messages with a stored original offer a `.eml` download, preserving the original headers and MIME content.
-- **Email links:** web links in HTML messages open in a new tab; scripts and remote images inside the email remain blocked.
+- **Email links and images:** web links in HTML messages open in a new tab; inline `cid:` images are displayed, while scripts remain blocked and external images stay blocked by default unless explicitly shown for the current message.
 - **Attachments:** outgoing mail supports up to 10 attachments with a combined decoded size of 10 MiB. Wait for attachment reading to finish before sending.
 - **Sending:** a definite rejection lets you correct the draft. An uncertain outcome keeps the original request for safe retry. Delivery details show each recipient separately, including partial delivery, bounce / suppression reasons and complaint events when supplied by Resend. Enable all seven webhook events listed in step 6 to receive these updates.
 
 ## Current limitations
 
 - Single administrator; no multi-user isolation, IMAP / POP3, contacts or built-in spam engine.
-- Drafts do not sync across devices; clearing site data removes the saved draft. UI forwarding does not include original attachments. CID inline images are not displayed.
-- Failed ingestion can be inspected and replayed in Settings, but there are no automatic queue retries. D1 and R2 do not share a transaction. Deletion does not clean up R2 objects; arrange your own backups.
+- Drafts do not sync across devices; clearing site data removes the saved draft.
+- Failed ingestion can be inspected and replayed in Settings, but there are no automatic queue retries. D1 and R2 do not share a transaction. Moving mail to Trash preserves R2 objects for recovery; permanently deleting from Trash or emptying Trash cleans up unreferenced R2 objects, though you should still arrange your own backups.
 - If a D1 outage prevents recording an ingestion failure, inspect Workers logs. When raw mail was saved, the logged `rawKey` locates its `.eml` file in R2. Mailbox lookup or R2 write failures may leave no raw mail to recover.
 - If a send outcome is unknown, retry the original email instead of creating a duplicate. The safe retry window is 23 hours; check the delivery outcome in Resend before sending again after that window.
 

@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { api, errorMessage, patch, post } from "../lib/api";
+import { api, del, errorMessage, patch, post } from "../lib/api";
 import type {
   MailMessage,
   MessageDetail,
@@ -13,6 +13,15 @@ type MessageChanges = {
   isDeleted?: boolean;
   isRead?: boolean;
 };
+
+export type BatchMailAction =
+  | "read"
+  | "unread"
+  | "archive"
+  | "unarchive"
+  | "trash"
+  | "restore"
+  | "deleteForever";
 
 export const useMailStore = defineStore("mail", {
   state: () => ({
@@ -239,6 +248,81 @@ export const useMailStore = defineStore("mail", {
     },
     trash(message: MailMessage) {
       return this.update(message, { isDeleted: !message.is_deleted });
+    },
+    async deleteForever(message: MailMessage): Promise<boolean> {
+      if (this.updating) return false;
+      this.updating = true;
+      const generation = this.sessionGeneration;
+      try {
+        await del(`/messages/${message.id}?permanent=1`);
+        if (generation !== this.sessionGeneration) return false;
+        if (this.selected?.id === message.id) this.clearSelection();
+        this.undoAction = null;
+        await Promise.all([this.load(), this.loadStats()]);
+        return true;
+      } catch (error) {
+        if (generation === this.sessionGeneration)
+          this.error = errorMessage(error);
+        return false;
+      } finally {
+        if (generation === this.sessionGeneration) this.updating = false;
+      }
+    },
+    async emptyTrash(): Promise<number | null> {
+      if (this.updating) return null;
+      this.updating = true;
+      const generation = this.sessionGeneration;
+      try {
+        const result = await post<{ deleted: number }>(
+          "/messages/trash/empty",
+          {},
+        );
+        if (generation !== this.sessionGeneration) return null;
+        if (this.selected?.is_deleted) this.clearSelection();
+        this.undoAction = null;
+        await Promise.all([this.load(true), this.loadStats()]);
+        return result.deleted;
+      } catch (error) {
+        if (generation === this.sessionGeneration)
+          this.error = errorMessage(error);
+        return null;
+      } finally {
+        if (generation === this.sessionGeneration) this.updating = false;
+      }
+    },
+    async batchUpdate(
+      ids: string[],
+      action: BatchMailAction,
+    ): Promise<number | null> {
+      const uniqueIds = [...new Set(ids)].filter(Boolean);
+      if (!uniqueIds.length || this.updating) return null;
+      this.updating = true;
+      const generation = this.sessionGeneration;
+      try {
+        const result = await post<{ count: number }>("/messages/batch", {
+          ids: uniqueIds,
+          action,
+        });
+        if (generation !== this.sessionGeneration) return null;
+        if (this.selected && uniqueIds.includes(this.selected.id)) {
+          if (action === "deleteForever") this.clearSelection();
+          else if (action === "read") this.selected.is_read = 1;
+          else if (action === "unread") this.selected.is_read = 0;
+          else if (action === "archive") this.selected.is_archived = 1;
+          else if (action === "unarchive") this.selected.is_archived = 0;
+          else if (action === "trash") this.selected.is_deleted = 1;
+          else if (action === "restore") this.selected.is_deleted = 0;
+        }
+        this.undoAction = null;
+        await Promise.all([this.load(), this.loadStats()]);
+        return result.count;
+      } catch (error) {
+        if (generation === this.sessionGeneration)
+          this.error = errorMessage(error);
+        return null;
+      } finally {
+        if (generation === this.sessionGeneration) this.updating = false;
+      }
     },
     async retry(message: MailMessage) {
       const generation = this.sessionGeneration;

@@ -125,3 +125,79 @@ export async function getResendMessageId(
   const result = (await response.json()) as { message_id?: string };
   return result.message_id || null;
 }
+
+export interface ResendDomainInfo {
+  name: string;
+  status: string;
+  sendingEnabled: boolean | null;
+}
+
+export interface ResendDomainsLookup {
+  keyStatus: "missing" | "valid" | "sending_only" | "invalid" | "error";
+  detail?: string;
+  domains: ResendDomainInfo[];
+}
+
+export async function checkResendDomains(
+  env: Env,
+): Promise<ResendDomainsLookup> {
+  if (!env.RESEND_API_KEY) return { keyStatus: "missing", domains: [] };
+  let response: Response;
+  try {
+    response = await fetch("https://api.resend.com/domains", {
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (error) {
+    return {
+      keyStatus: "error",
+      detail: error instanceof Error ? error.message : String(error),
+      domains: [],
+    };
+  }
+  const body: unknown = await response.json().catch(() => ({}));
+  const fields =
+    body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  const name = typeof fields.name === "string" ? fields.name : "";
+  const message =
+    typeof fields.message === "string"
+      ? fields.message
+      : name || `Resend request failed (${response.status})`;
+  if (!response.ok) {
+    if (
+      response.status === 401 &&
+      (name === "restricted_api_key" ||
+        /restricted to only send/i.test(message))
+    )
+      return { keyStatus: "sending_only", detail: message, domains: [] };
+    if (response.status === 401 || response.status === 403)
+      return { keyStatus: "invalid", detail: message, domains: [] };
+    return { keyStatus: "error", detail: message, domains: [] };
+  }
+  const rawList = Array.isArray(fields.data) ? fields.data : [];
+  const domains: ResendDomainInfo[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    if (typeof record.name !== "string") continue;
+    const status =
+      typeof record.status === "string" ? record.status : "unknown";
+    const capabilities =
+      record.capabilities && typeof record.capabilities === "object"
+        ? (record.capabilities as Record<string, unknown>)
+        : null;
+    const sendingCap = capabilities?.sending;
+    const sendingEnabled =
+      typeof sendingCap === "string"
+        ? sendingCap.toLowerCase() === "enabled"
+        : typeof sendingCap === "boolean"
+          ? sendingCap
+          : null;
+    domains.push({
+      name: record.name.trim().toLowerCase(),
+      status: status.trim().toLowerCase(),
+      sendingEnabled,
+    });
+  }
+  return { keyStatus: "valid", domains };
+}

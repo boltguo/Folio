@@ -130,4 +130,26 @@ describe("original incoming mail download", () => {
     expect(() => encodeURIComponent(filename)).not.toThrow();
     expect(safeFilename("z".repeat(179) + "😀")).toBe("z".repeat(179));
   });
+
+  it("exposes attachment content_id on message details for inline cid images", async () => {
+    const raw = new TextEncoder().encode(
+      'From: sender@example.net\r\nTo: inbox@example.com\r\nMessage-ID: <inline-cid@example.net>\r\nSubject: Inline image\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=rel\r\n\r\n--rel\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>See <img src="cid:logo@example.net"></p>\r\n--rel\r\nContent-Type: image/png\r\nContent-ID: <logo@example.net>\r\nContent-Disposition: inline; filename="logo.png"\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw==\r\n--rel--\r\n',
+    );
+    const mailbox = await findMailbox(env, "inbox@example.com");
+    const saved = await storeInbound(
+      env,
+      mailbox!,
+      raw.buffer,
+      "sender@example.net",
+    );
+    const detail = await (
+      await mailboxRequest(`/messages/${saved.id}`, { headers })
+    ).json<MessageDetail>();
+    expect(detail.attachments).toHaveLength(1);
+    expect(detail.attachments[0]).toMatchObject({
+      filename: "logo.png",
+      content_type: "image/png",
+      content_id: "<logo@example.net>",
+    });
+  });
 });

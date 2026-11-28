@@ -35,7 +35,7 @@ import {
   Maximize2,
   Minimize2,
 } from "lucide-vue-next";
-import { useMailStore } from "./stores/mail";
+import { useMailStore, type BatchMailAction } from "./stores/mail";
 import {
   api,
   ApiError,
@@ -53,7 +53,11 @@ import {
   type ComposeMode,
 } from "./lib/compose";
 import { AttachmentError, createAttachmentQueue } from "./lib/attachments";
-import { mailDocument } from "./lib/mail-document";
+import {
+  inspectMailHtml,
+  loadInlineImages,
+  mailDocument,
+} from "./lib/mail-document";
 import {
   createDraftPersistence,
   DraftNotSavedError,
@@ -66,7 +70,12 @@ import {
   hasComposeContent,
   mailboxesForDomain,
 } from "./lib/workspace";
-import type { Domain, Mailbox, MailMessage } from "../shared/types";
+import type {
+  Domain,
+  Mailbox,
+  MailMessage,
+  ResendCheckResult,
+} from "../shared/types";
 
 const store = useMailStore();
 const { t, te, locale } = useI18n();
@@ -99,6 +108,8 @@ const setupDomain = computed(() =>
   domains.value.find((d) => d.id === setupDomainId.value),
 );
 const domainUpdating = ref(false);
+const checkingResend = ref(false);
+const resendCheck = ref<ResendCheckResult | null>(null);
 const emptyCompose = emptyDraft;
 const compose = ref(emptyCompose()),
   showCc = ref(false),
@@ -208,8 +219,17 @@ function moveSelection(direction: number) {
   const message = store.messages[selectionIndex.value + direction];
   if (message && !store.opening) void store.open(message.id);
 }
+const showRemoteImages = ref(false);
+const inlineImages = ref<Record<string, string>>({});
+let inlineImageController: AbortController | null = null;
+const mailHtmlInfo = computed(() =>
+  inspectMailHtml(store.selected?.body_html || ""),
+);
 const emailDocument = computed(() =>
-  mailDocument(store.selected?.body_html || ""),
+  mailDocument(store.selected?.body_html || "", {
+    allowRemoteImages: showRemoteImages.value,
+    inlineImages: inlineImages.value,
+  }),
 );
 const forwardingMailbox = ref<Mailbox | null>(null),
   forwardingTarget = ref(""),
@@ -406,6 +426,7 @@ function sessionExpired() {
   domainModal.value = false;
   mailboxModal.value = false;
   settingsOpen.value = false;
+  resendCheck.value = null;
   answerConfirmation(false);
 }
 async function logout() {
@@ -583,6 +604,23 @@ function startCompose(mode: ComposeMode = "new") {
     }
   }
   composeOpen.value = true;
+  if (mode === "forward" && selected?.attachments.length) {
+    void attachmentQueue.addRemote(selected.attachments).then((result) => {
+      if (result.failed.length) {
+        notify(
+          t("compose.forwardAttachmentsFailed", {
+            count: result.failed.length,
+          }),
+        );
+      } else if (result.skippedLimit > 0) {
+        notify(
+          t("compose.forwardAttachmentsSkipped", {
+            count: result.skippedLimit,
+          }),
+        );
+      }
+    });
+  }
   void nextTick(() =>
     document
       .getElementById(
@@ -748,6 +786,44 @@ async function handleFailure(id: string, action: "replay" | "dismiss") {
     action === "replay" ? t("settings.replayed") : t("settings.dismissed"),
   );
 }
+async function checkResend() {
+  if (checkingResend.value) return;
+  checkingResend.value = true;
+  try {
+    resendCheck.value = await post<ResendCheckResult>(
+      "/settings/check-resend",
+      {},
+    );
+  } catch (error) {
+    notify(errorMessage(error));
+  } finally {
+    checkingResend.value = false;
+  }
+}
+async function deleteForeverSelected() {
+  const message = store.selected;
+  if (!message?.is_deleted) return;
+  if (!(await confirmAction(t("mail.deleteForeverConfirm")))) return;
+  if (await store.deleteForever(message)) notify(t("mail.deletedForever"));
+}
+async function emptyTrash() {
+  if (store.folder !== "trash" || !store.total) return;
+  if (!(await confirmAction(t("mail.emptyTrashConfirm")))) return;
+  const deleted = await store.emptyTrash();
+  if (deleted !== null) notify(t("mail.trashEmptied"));
+}
+async function handleBatch(ids: string[], action: BatchMailAction) {
+  if (!ids.length) return;
+  if (
+    action === "deleteForever" &&
+    !(await confirmAction(
+      t("mail.batchDeleteForeverConfirm", { count: ids.length }),
+    ))
+  )
+    return;
+  const count = await store.batchUpdate(ids, action);
+  if (count !== null) notify(t("mail.batchUpdated", { count }));
+}
 function changePage(direction: number) {
   store.offset = Math.max(0, store.offset + direction * store.limit);
   store.clearSelection();
@@ -817,6 +893,33 @@ watch(
       }, 400);
   },
   { deep: true, flush: "sync" },
+);
+watch(
+  () => [store.selected?.id, store.selected?.body_html] as const,
+  ([selectedId, bodyHtml]) => {
+    inlineImageController?.abort();
+    inlineImageController = null;
+    showRemoteImages.value = false;
+    inlineImages.value = {};
+    const selected = store.selected;
+    if (!selectedId || !bodyHtml || !selected?.attachments.length) return;
+    const { contentIds } = mailHtmlInfo.value;
+    if (!contentIds.length) return;
+    const controller = new AbortController();
+    inlineImageController = controller;
+    void loadInlineImages(
+      selected.attachments,
+      contentIds,
+      controller.signal,
+    ).then((loaded) => {
+      if (
+        !controller.signal.aborted &&
+        store.selected?.id === selectedId &&
+        Object.keys(loaded).length
+      )
+        inlineImages.value = loaded;
+    });
+  },
 );
 watch(
   () => store.domainFilter,
@@ -933,6 +1036,7 @@ onMounted(() => {
   }, 30_000);
 });
 onUnmounted(() => {
+  inlineImageController?.abort();
   attachmentQueue.cancel();
   clearTimeout(draftSaveTimer);
   window.removeEventListener("resize", resize);
@@ -1151,13 +1255,19 @@ onUnmounted(() => {
             @paginate="changePage"
             @setup="navigate(domains.length ? 'mailboxes' : 'domains')"
             @compose="startCompose()"
+            @empty-trash="emptyTrash"
+            @batch="handleBatch"
           />
           <MailReader
             :email-document="emailDocument"
             :retrying="retrying"
+            :has-remote-images="mailHtmlInfo.hasRemoteImages"
+            :remote-images-loaded="showRemoteImages"
             @compose="startCompose"
             @retry="store.selected && retry(store.selected)"
             @move="moveSelection"
+            @load-remote-images="showRemoteImages = true"
+            @delete-forever="deleteForeverSelected"
           />
         </div>
         <template v-else>
@@ -1301,9 +1411,12 @@ onUnmounted(() => {
           </section>
           <section v-else class="management-page">
             <SettingsPanel
+              :checking-resend="checkingResend"
+              :resend-check="resendCheck"
               @password="settingsOpen = true"
               @logout="logout"
               @failure="handleFailure"
+              @check-resend="checkResend"
             />
           </section>
         </template>
@@ -1520,7 +1633,13 @@ onUnmounted(() => {
             :placeholder="t('compose.bodyPlaceholder')"
           ></UTextarea>
           <div class="compose-attachments">
-            <p v-if="composeMode === 'forward'" class="text-xs text-muted mb-3">
+            <p
+              v-if="
+                composeMode === 'forward' &&
+                (compose.attachments.length || attachmentsLoading)
+              "
+              class="text-xs text-muted mb-3"
+            >
               {{ t("ui.forwardBodyHint") }}
             </p>
             <label

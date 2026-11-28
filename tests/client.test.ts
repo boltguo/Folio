@@ -1,5 +1,6 @@
 import {
   composeSender,
+  deliveryStatusColor,
   hasComposeContent,
   mailboxesForDomain,
 } from "../src/client/lib/workspace";
@@ -237,6 +238,21 @@ describe("workspace interactions", () => {
     expect(mailboxesForDomain(mailboxes, "missing")).toEqual([]);
     expect(mailboxes).toHaveLength(3);
   });
+  it("maps outbound delivery outcomes to consistent badge colors", () => {
+    for (const status of [
+      "failed",
+      "unknown",
+      "bounced",
+      "suppressed",
+      "partial_failed",
+    ])
+      expect(deliveryStatusColor(status)).toBe("error");
+    expect(deliveryStatusColor("delivered")).toBe("success");
+    for (const status of ["delayed", "partial_delivered"])
+      expect(deliveryStatusColor(status)).toBe("warning");
+    for (const status of ["pending", "sent"])
+      expect(deliveryStatusColor(status)).toBe("neutral");
+  });
 });
 
 describe("sender identity", () => {
@@ -335,6 +351,21 @@ describe("recoverable message actions", () => {
     await request;
     expect(store.undoAction).toBeNull();
     expect(api).not.toHaveBeenCalled();
+    expect(store.updating).toBe(false);
+  });
+  it("runs batch updates, clears selection on permanent delete, and refreshes list", async () => {
+    responses();
+    const { post } = await import("../src/client/lib/api");
+    vi.mocked(post).mockResolvedValueOnce({ ok: true, count: 2 });
+    const store = useMailStore();
+    store.selected = detail("mail");
+    const count = await store.batchUpdate(["mail", "other"], "deleteForever");
+    expect(count).toBe(2);
+    expect(post).toHaveBeenCalledWith("/messages/batch", {
+      ids: ["mail", "other"],
+      action: "deleteForever",
+    });
+    expect(store.selected).toBeNull();
     expect(store.updating).toBe(false);
   });
 });

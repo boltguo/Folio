@@ -1,6 +1,6 @@
 import type { Env } from "../types";
 import { id, now, safeFilename } from "../lib";
-import { emailAddresses, parseEmail } from "./mime";
+import { emailAddresses, messageSnippet, parseEmail } from "./mime";
 
 export interface ReceivingMailbox {
   id: string;
@@ -10,11 +10,31 @@ export interface ReceivingMailbox {
   forward_enabled: number;
   forward_to: string | null;
 }
-export function findMailbox(env: Env, recipient: string) {
+export function baseRecipient(recipient: string): string | null {
+  const at = recipient.lastIndexOf("@");
+  if (at <= 0) return null;
+  const local = recipient.slice(0, at);
+  const plus = local.indexOf("+");
+  if (plus <= 0) return null;
+  const baseLocal = local.slice(0, plus);
+  const domain = recipient.slice(at + 1);
+  return baseLocal && domain ? `${baseLocal}@${domain}` : null;
+}
+
+export async function findMailbox(env: Env, recipient: string) {
+  const normalized = recipient.toLowerCase().trim();
+  const exact = await env.DB.prepare(
+    "SELECT b.*,d.receiving_enabled FROM mailboxes b JOIN domains d ON d.id=b.domain_id WHERE b.email=?",
+  )
+    .bind(normalized)
+    .first<ReceivingMailbox>();
+  if (exact) return exact;
+  const base = baseRecipient(normalized);
+  if (!base) return null;
   return env.DB.prepare(
     "SELECT b.*,d.receiving_enabled FROM mailboxes b JOIN domains d ON d.id=b.domain_id WHERE b.email=?",
   )
-    .bind(recipient.toLowerCase().trim())
+    .bind(base)
     .first<ReceivingMailbox>();
 }
 
@@ -42,6 +62,7 @@ export async function storeInbound(
   mailbox: ReceivingMailbox,
   raw: ArrayBuffer,
   envelopeFrom: string,
+  envelopeTo = mailbox.email,
 ) {
   const fingerprint = [
     ...new Uint8Array(await crypto.subtle.digest("SHA-256", raw)),
@@ -56,7 +77,7 @@ export async function storeInbound(
     // Keep the original available even if the subsequent D1 lookup fails.
     await env.MAIL_STORAGE.put(rawKey, raw, {
       httpMetadata: { contentType: "message/rfc822" },
-      customMetadata: { recipient: mailbox.email, envelopeFrom },
+      customMetadata: { recipient: envelopeTo, envelopeFrom },
     });
     rawSaved = true;
     const duplicateRaw = await env.DB.prepare(
@@ -102,11 +123,11 @@ export async function storeInbound(
         parsed.references || null,
         parsed.from?.address || envelopeFrom,
         parsed.from?.name || null,
-        JSON.stringify(to.length ? to : [mailbox.email]),
+        JSON.stringify(to.length ? to : [envelopeTo]),
         JSON.stringify(emailAddresses(parsed.cc)),
         JSON.stringify(emailAddresses(parsed.bcc)),
         parsed.subject || "(no subject)",
-        text.replace(/\s+/g, " ").trim().slice(0, 220),
+        messageSnippet(text, parsed.html),
         textKey,
         htmlKey,
         rawKey,
@@ -197,7 +218,13 @@ export async function receiveEmail(message: ForwardableEmailMessage, env: Env) {
     message.setReject("Message exceeds the configured size limit");
     return;
   }
-  const result = await storeInbound(env, mailbox, raw, message.from);
+  const result = await storeInbound(
+    env,
+    mailbox,
+    raw,
+    message.from,
+    message.to.toLowerCase().trim(),
+  );
   if (!result.duplicate && mailbox.forward_enabled && mailbox.forward_to) {
     try {
       await message.forward(mailbox.forward_to);

@@ -14,6 +14,7 @@ import {
   deliveryRecipients,
   seedDeliveryStatements,
 } from "../services/deliveries";
+import { formatFromAddress, messageSnippet } from "../services/mime";
 
 type AppEnv = { Bindings: Env; Variables: Variables };
 interface SendRecord {
@@ -399,9 +400,7 @@ app.post("/", async (c) => {
   if (b.inReplyTo) headers["In-Reply-To"] = b.inReplyTo;
   if (b.references) headers.References = b.references;
   const payload: SendPayload = {
-    from: mailbox.display_name
-      ? `${JSON.stringify(mailbox.display_name)} <${mailbox.email}>`
-      : mailbox.email,
+    from: formatFromAddress(mailbox.display_name, mailbox.email),
     to: b.to,
     cc: b.cc,
     bcc: b.bcc,
@@ -466,7 +465,7 @@ app.post("/", async (c) => {
       JSON.stringify(b.cc),
       JSON.stringify(b.bcc),
       payload.subject,
-      (b.text || "").slice(0, 220),
+      messageSnippet(b.text, b.html),
       textKey,
       htmlKey,
       JSON.stringify(b.replyTo ? [b.replyTo] : []),

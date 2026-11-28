@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import UDashboardPanel from "@nuxt/ui/components/DashboardPanel.vue";
 import UDashboardNavbar from "@nuxt/ui/components/DashboardNavbar.vue";
@@ -10,8 +10,10 @@ import UInput from "@nuxt/ui/components/Input.vue";
 import USelect from "@nuxt/ui/components/Select.vue";
 import UTabs from "@nuxt/ui/components/Tabs.vue";
 import USkeleton from "@nuxt/ui/components/Skeleton.vue";
-import { Star, Paperclip, Inbox } from "lucide-vue-next";
-import { useMailStore } from "../stores/mail";
+import UTooltip from "@nuxt/ui/components/Tooltip.vue";
+import { Star, Paperclip, Inbox, Check } from "lucide-vue-next";
+import { useMailStore, type BatchMailAction } from "../stores/mail";
+import { deliveryStatusColor } from "../lib/workspace";
 import type { Domain, Mailbox } from "../../shared/types";
 const props = defineProps<{
   title: string;
@@ -26,10 +28,60 @@ const emit = defineEmits<{
   setup: [];
   compose: [];
   paginate: [direction: number];
+  emptyTrash: [];
+  batch: [ids: string[], action: BatchMailAction];
 }>();
 const filtersOpen = defineModel<boolean>("filtersOpen");
 const store = useMailStore();
 const { t, te, locale } = useI18n();
+const selecting = ref(false);
+const selectedIds = ref<string[]>([]);
+const selectedSet = computed(() => new Set(selectedIds.value));
+const allSelected = computed(
+  () =>
+    store.messages.length > 0 &&
+    store.messages.every((message) => selectedSet.value.has(message.id)),
+);
+function toggleSelecting() {
+  selecting.value = !selecting.value;
+  selectedIds.value = [];
+}
+function toggleMessage(id: string) {
+  selectedIds.value = selectedSet.value.has(id)
+    ? selectedIds.value.filter((item) => item !== id)
+    : [...selectedIds.value, id];
+}
+function toggleAll() {
+  selectedIds.value = allSelected.value
+    ? []
+    : store.messages.map((message) => message.id);
+}
+function runBatch(action: BatchMailAction) {
+  if (!selectedIds.value.length) return;
+  emit("batch", [...selectedIds.value], action);
+}
+watch(
+  () => [
+    store.folder,
+    store.offset,
+    store.query,
+    store.mailboxFilter,
+    store.domainFilter,
+    store.unreadOnly,
+  ],
+  () => {
+    selectedIds.value = [];
+    selecting.value = false;
+  },
+);
+watch(
+  () => store.messages,
+  (messages) => {
+    if (!selectedIds.value.length) return;
+    const visible = new Set(messages.map((message) => message.id));
+    selectedIds.value = selectedIds.value.filter((id) => visible.has(id));
+  },
+);
 const tabs = computed(() => [
   { label: t("ui.allMessages"), value: "all" },
   { label: t("common.unread"), value: "unread" },
@@ -100,6 +152,14 @@ const status = (value: string) =>
           variant="ghost"
           :aria-label="t('nav.compose')"
           @click="emit('compose')" /><UButton
+          v-if="store.messages.length || selecting"
+          icon="i-lucide-list-checks"
+          :color="selecting ? 'primary' : 'neutral'"
+          variant="ghost"
+          :aria-label="t(selecting ? 'mail.exitSelect' : 'mail.selectMessages')"
+          :title="t(selecting ? 'mail.exitSelect' : 'mail.selectMessages')"
+          :aria-pressed="selecting"
+          @click="toggleSelecting" /><UButton
           icon="i-lucide-refresh-cw"
           color="neutral"
           variant="ghost"
@@ -159,6 +219,95 @@ const status = (value: string) =>
         :aria-label="t('ui.messageFilter')"
       />
       <div
+        v-if="selecting"
+        class="flex flex-wrap items-center gap-1.5 px-2.5 py-2 rounded-lg bg-elevated text-xs"
+      >
+        <UButton size="xs" color="neutral" variant="ghost" @click="toggleAll">{{
+          t(allSelected ? "mail.clearSelection" : "mail.selectAll")
+        }}</UButton>
+        <span class="text-muted mr-auto">{{
+          t("mail.selectedCount", { count: selectedIds.length })
+        }}</span>
+        <UTooltip :text="t('mail.markRead')"
+          ><UButton
+            size="xs"
+            square
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-mail-open"
+            :aria-label="t('mail.markRead')"
+            :disabled="!selectedIds.length || store.updating"
+            @click="runBatch('read')"
+        /></UTooltip>
+        <UTooltip :text="t('mail.markUnread')"
+          ><UButton
+            size="xs"
+            square
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-mail"
+            :aria-label="t('mail.markUnread')"
+            :disabled="!selectedIds.length || store.updating"
+            @click="runBatch('unread')"
+        /></UTooltip>
+        <UTooltip
+          v-if="store.folder !== 'trash'"
+          :text="
+            store.folder === 'archive' ? t('mail.unarchive') : t('nav.archive')
+          "
+          ><UButton
+            size="xs"
+            square
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-archive"
+            :aria-label="
+              store.folder === 'archive'
+                ? t('mail.unarchive')
+                : t('nav.archive')
+            "
+            :disabled="!selectedIds.length || store.updating"
+            @click="
+              runBatch(store.folder === 'archive' ? 'unarchive' : 'archive')
+            "
+        /></UTooltip>
+        <UTooltip v-if="store.folder !== 'trash'" :text="t('mail.moveToTrash')"
+          ><UButton
+            size="xs"
+            square
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-trash-2"
+            :aria-label="t('mail.moveToTrash')"
+            :disabled="!selectedIds.length || store.updating"
+            @click="runBatch('trash')"
+        /></UTooltip>
+        <UTooltip v-if="store.folder === 'trash'" :text="t('mail.restore')"
+          ><UButton
+            size="xs"
+            square
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-archive-restore"
+            :aria-label="t('mail.restore')"
+            :disabled="!selectedIds.length || store.updating"
+            @click="runBatch('restore')"
+        /></UTooltip>
+        <UTooltip
+          v-if="store.folder === 'trash'"
+          :text="t('mail.deleteForever')"
+          ><UButton
+            size="xs"
+            square
+            color="error"
+            variant="ghost"
+            icon="i-lucide-trash-2"
+            :aria-label="t('mail.deleteForever')"
+            :disabled="!selectedIds.length || store.updating"
+            @click="runBatch('deleteForever')"
+        /></UTooltip>
+      </div>
+      <div
         v-if="scope && !filtersOpen"
         class="flex items-center gap-2 text-xs text-muted"
       >
@@ -185,15 +334,35 @@ const status = (value: string) =>
           :aria-label="t('mail.filterMailbox')"
         />
       </div>
-      <UButton
-        v-if="store.domainFilter || store.mailboxFilter"
-        color="neutral"
-        variant="link"
-        size="xs"
-        icon="i-lucide-filter-x"
-        :label="t('ui.clearFilters')"
-        @click="emit('clear')"
-      />
+      <div
+        v-if="
+          store.domainFilter ||
+          store.mailboxFilter ||
+          (store.folder === 'trash' && store.total > 0)
+        "
+        class="flex flex-wrap items-center justify-between gap-2"
+      >
+        <UButton
+          v-if="store.domainFilter || store.mailboxFilter"
+          color="neutral"
+          variant="link"
+          size="xs"
+          icon="i-lucide-filter-x"
+          :label="t('ui.clearFilters')"
+          @click="emit('clear')"
+        />
+        <UButton
+          v-if="store.folder === 'trash' && store.total > 0"
+          color="error"
+          variant="soft"
+          size="xs"
+          icon="i-lucide-trash-2"
+          class="ml-auto"
+          :disabled="store.updating || store.loading"
+          :label="t('mail.emptyTrash')"
+          @click="emit('emptyTrash')"
+        />
+      </div>
     </div>
     <div
       v-if="store.loading && !store.messages.length"
@@ -217,16 +386,31 @@ const status = (value: string) =>
         :key="m.id"
         class="mail-row relative border-b border-default border-l-2 transition-colors"
         :class="
-          store.selected?.id === m.id
+          (selecting ? selectedSet.has(m.id) : store.selected?.id === m.id)
             ? 'border-l-primary bg-primary/8'
             : 'border-l-transparent hover:bg-elevated/60'
         "
       >
         <button
-          class="block w-full text-left pl-5 pr-10 py-4 outline-offset-[-3px]"
-          :aria-current="store.selected?.id === m.id ? 'true' : undefined"
-          @click="store.open(m.id)"
+          class="block w-full text-left pr-10 py-4 outline-offset-[-3px]"
+          :class="selecting ? 'pl-11' : 'pl-5'"
+          :aria-current="
+            !selecting && store.selected?.id === m.id ? 'true' : undefined
+          "
+          :aria-pressed="selecting ? selectedSet.has(m.id) : undefined"
+          @click="selecting ? toggleMessage(m.id) : store.open(m.id)"
         >
+          <span
+            v-if="selecting"
+            class="absolute left-4 top-4.5 size-4 rounded border flex items-center justify-center transition-colors"
+            :class="
+              selectedSet.has(m.id)
+                ? 'bg-primary border-primary text-inverted'
+                : 'border-accented bg-default'
+            "
+            aria-hidden="true"
+            ><Check v-if="selectedSet.has(m.id)" class="size-3"
+          /></span>
           <div class="flex items-center gap-2 mb-1.5">
             <b
               class="truncate text-[13px] text-highlighted"
@@ -276,11 +460,7 @@ const status = (value: string) =>
               class="size-3 text-dimmed shrink-0"
             /><UBadge
               v-if="m.direction === 'outbound'"
-              :color="
-                ['failed', 'unknown', 'bounced'].includes(m.status)
-                  ? 'error'
-                  : 'neutral'
-              "
+              :color="deliveryStatusColor(m.status)"
               variant="soft"
               size="sm"
               >{{ status(m.status) }}</UBadge
