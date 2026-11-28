@@ -74,6 +74,7 @@ import type {
   Domain,
   Mailbox,
   MailMessage,
+  OAuthGrant,
   ResendCheckResult,
 } from "../shared/types";
 
@@ -800,6 +801,26 @@ async function checkResend() {
     checkingResend.value = false;
   }
 }
+async function copyMcpUrl(url: string) {
+  try {
+    await navigator.clipboard.writeText(url);
+    notify(t("settings.mcpCopied"));
+  } catch {
+    notify(url);
+  }
+}
+async function revokeOAuthGrant(grant: OAuthGrant) {
+  if (
+    !(await confirmAction(
+      t("settings.mcpRevokeConfirm", { name: grant.client_name }),
+    ))
+  )
+    return;
+  await perform(async () => {
+    await del(`/settings/oauth-grants/${grant.id}`);
+    await store.loadStats();
+  }, t("settings.mcpRevoked"));
+}
 async function deleteForeverSelected() {
   const message = store.selected;
   if (!message?.is_deleted) return;
@@ -1417,6 +1438,8 @@ onUnmounted(() => {
               @logout="logout"
               @failure="handleFailure"
               @check-resend="checkResend"
+              @copy-mcp="copyMcpUrl"
+              @revoke-grant="revokeOAuthGrant"
             />
           </section>
         </template>

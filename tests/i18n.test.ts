@@ -76,6 +76,7 @@ describe("language preferences", () => {
             email: "user@example.com",
             recipients: "user@example.com",
             detail: "provider detail",
+            time: "Nov 28, 12:00",
           }),
         ).not.toBe(key);
       }

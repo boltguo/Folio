@@ -255,6 +255,7 @@ Open the URL printed in the terminal. `setup:local` creates `.dev.vars` with an 
 - **Email links and images:** web links in HTML messages open in a new tab; inline `cid:` images are displayed, while scripts remain blocked and external images stay blocked by default unless explicitly shown for the current message.
 - **Attachments:** outgoing mail supports up to 10 attachments with a combined decoded size of 10 MiB. Wait for attachment reading to finish before sending.
 - **Sending:** a definite rejection lets you correct the draft. An uncertain outcome keeps the original request for safe retry. Delivery details show each recipient separately, including partial delivery, bounce / suppression reasons and complaint events when supplied by Resend. Enable all seven webhook events listed in step 6 to receive these updates.
+- **MCP & AI clients:** connect external AI clients or scheduled agents (Claude, ChatGPT, Cursor, etc.) to `https://mail.example.com/mcp` (Streamable HTTP). Folio supports OAuth 2.1 with PKCE (S256), RFC 9728 / RFC 8414 discovery, RFC 7591 Dynamic Client Registration (DCR), and rotating refresh tokens. On the authorization screen you can selectively check which scopes to grant (`mail:read`, `mail:write`, `mail:send`); tools cover listing mailboxes/messages, reading messages, marking read/starred/archived/trash (permanent delete is excluded), sending email, and replying. Active client grants can be viewed and revoked at any time in **Settings**.
 
 ## Current limitations
 
