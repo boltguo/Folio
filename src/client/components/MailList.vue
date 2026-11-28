@@ -27,6 +27,7 @@ const emit = defineEmits<{
   setup: [];
   compose: [];
   paginate: [direction: number];
+  emptyTrash: [];
 }>();
 const filtersOpen = defineModel<boolean>("filtersOpen");
 const store = useMailStore();
@@ -186,15 +187,35 @@ const status = (value: string) =>
           :aria-label="t('mail.filterMailbox')"
         />
       </div>
-      <UButton
-        v-if="store.domainFilter || store.mailboxFilter"
-        color="neutral"
-        variant="link"
-        size="xs"
-        icon="i-lucide-filter-x"
-        :label="t('ui.clearFilters')"
-        @click="emit('clear')"
-      />
+      <div
+        v-if="
+          store.domainFilter ||
+          store.mailboxFilter ||
+          (store.folder === 'trash' && store.total > 0)
+        "
+        class="flex flex-wrap items-center justify-between gap-2"
+      >
+        <UButton
+          v-if="store.domainFilter || store.mailboxFilter"
+          color="neutral"
+          variant="link"
+          size="xs"
+          icon="i-lucide-filter-x"
+          :label="t('ui.clearFilters')"
+          @click="emit('clear')"
+        />
+        <UButton
+          v-if="store.folder === 'trash' && store.total > 0"
+          color="error"
+          variant="soft"
+          size="xs"
+          icon="i-lucide-trash-2"
+          class="ml-auto"
+          :disabled="store.updating || store.loading"
+          :label="t('mail.emptyTrash')"
+          @click="emit('emptyTrash')"
+        />
+      </div>
     </div>
     <div
       v-if="store.loading && !store.messages.length"

@@ -191,6 +191,14 @@ const en = {
     unarchive: "Unarchive",
     restore: "Restore message",
     moveToTrash: "Move to trash",
+    deleteForever: "Delete permanently",
+    deleteForeverConfirm:
+      "Permanently delete this message and its stored files? This cannot be undone.",
+    deletedForever: "Message permanently deleted",
+    emptyTrash: "Empty trash",
+    emptyTrashConfirm:
+      "Permanently delete all messages in Trash and their stored files? This cannot be undone.",
+    trashEmptied: "Trash emptied",
     markUnread: "Mark unread",
     markRead: "Mark read",
     confirming: "Checking…",
@@ -430,6 +438,7 @@ const en = {
     RAW_UNAVAILABLE: "No raw email was saved. Check Cloudflare routing logs.",
     RECEIVING_DISABLED: "Enable the receiving mailbox before recovery.",
     RAW_MISSING: "The saved raw email could not be found.",
+    NOT_IN_TRASH: "Move the message to Trash before deleting it permanently.",
     TOO_LARGE: "The request is too large.",
     technical: "Details: {detail}",
   },

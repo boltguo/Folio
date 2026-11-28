@@ -24,6 +24,7 @@ const emit = defineEmits<{
   retry: [];
   move: [direction: number];
   loadRemoteImages: [];
+  deleteForever: [];
 }>();
 const store = useMailStore();
 const { t, locale } = useI18n();
@@ -114,6 +115,18 @@ const size = (bytes: number) =>
               message.is_deleted ? t('mail.restore') : t('mail.moveToTrash')
             "
             @click="store.trash(message)"
+        /></UTooltip>
+        <UTooltip v-if="message.is_deleted" :text="t('mail.deleteForever')"
+          ><UButton
+            size="sm"
+            square
+            :ui="{ base: 'size-8 justify-center', leadingIcon: 'size-4' }"
+            icon="i-lucide-trash-2"
+            :disabled="store.updating || store.opening"
+            color="error"
+            variant="ghost"
+            :aria-label="t('mail.deleteForever')"
+            @click="emit('deleteForever')"
         /></UTooltip>
         <UTooltip
           :text="message.is_read ? t('mail.markUnread') : t('mail.markRead')"

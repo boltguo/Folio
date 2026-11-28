@@ -800,6 +800,18 @@ async function checkResend() {
     checkingResend.value = false;
   }
 }
+async function deleteForeverSelected() {
+  const message = store.selected;
+  if (!message?.is_deleted) return;
+  if (!(await confirmAction(t("mail.deleteForeverConfirm")))) return;
+  if (await store.deleteForever(message)) notify(t("mail.deletedForever"));
+}
+async function emptyTrash() {
+  if (store.folder !== "trash" || !store.total) return;
+  if (!(await confirmAction(t("mail.emptyTrashConfirm")))) return;
+  const deleted = await store.emptyTrash();
+  if (deleted !== null) notify(t("mail.trashEmptied"));
+}
 function changePage(direction: number) {
   store.offset = Math.max(0, store.offset + direction * store.limit);
   store.clearSelection();
@@ -1231,6 +1243,7 @@ onUnmounted(() => {
             @paginate="changePage"
             @setup="navigate(domains.length ? 'mailboxes' : 'domains')"
             @compose="startCompose()"
+            @empty-trash="emptyTrash"
           />
           <MailReader
             :email-document="emailDocument"
@@ -1241,6 +1254,7 @@ onUnmounted(() => {
             @retry="store.selected && retry(store.selected)"
             @move="moveSelection"
             @load-remote-images="showRemoteImages = true"
+            @delete-forever="deleteForeverSelected"
           />
         </div>
         <template v-else>

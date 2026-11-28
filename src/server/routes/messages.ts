@@ -231,7 +231,157 @@ app.patch("/:id", async (c) => {
     ? c.json({ ok: true })
     : c.json({ error: "Message not found", code: "NOT_FOUND" }, 404);
 });
+const chunkList = <T>(items: T[], size: number): T[][] => {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size)
+    chunks.push(items.slice(i, i + size));
+  return chunks;
+};
+
+const placeholders = (count: number) => Array(count).fill("?").join(",");
+
+export async function purgeDeletedMessages(
+  env: Env,
+  ids?: string[],
+): Promise<number> {
+  let deleted = 0;
+  const candidateKeys = new Set<string>();
+  const deleteChunk = async (
+    rows: {
+      id: string;
+      text_object_key: string | null;
+      html_object_key: string | null;
+      raw_object_key: string | null;
+    }[],
+  ) => {
+    if (!rows.length) return 0;
+    const chunkIds = rows.map((row) => row.id);
+    const inClause = placeholders(chunkIds.length);
+    const [attachments, logs] = await Promise.all([
+      env.DB.prepare(
+        `SELECT r2_key FROM attachments WHERE message_id IN (${inClause})`,
+      )
+        .bind(...chunkIds)
+        .all<{ r2_key: string }>(),
+      env.DB.prepare(
+        `SELECT payload_key FROM send_logs WHERE message_id IN (${inClause})`,
+      )
+        .bind(...chunkIds)
+        .all<{ payload_key: string }>(),
+    ]);
+    for (const row of rows) {
+      if (row.text_object_key) candidateKeys.add(row.text_object_key);
+      if (row.html_object_key) candidateKeys.add(row.html_object_key);
+      if (row.raw_object_key) candidateKeys.add(row.raw_object_key);
+    }
+    for (const attachment of attachments.results)
+      if (attachment.r2_key) candidateKeys.add(attachment.r2_key);
+    for (const log of logs.results)
+      if (log.payload_key) candidateKeys.add(log.payload_key);
+    const removed = await env.DB.prepare(
+      `DELETE FROM messages WHERE is_deleted=1 AND id IN (${inClause}) RETURNING id`,
+    )
+      .bind(...chunkIds)
+      .all<{ id: string }>();
+    return removed.results.length;
+  };
+
+  if (ids) {
+    for (const batch of chunkList([...new Set(ids)], 40)) {
+      const rows = (
+        await env.DB.prepare(
+          `SELECT id,text_object_key,html_object_key,raw_object_key FROM messages WHERE is_deleted=1 AND id IN (${placeholders(batch.length)})`,
+        )
+          .bind(...batch)
+          .all<{
+            id: string;
+            text_object_key: string | null;
+            html_object_key: string | null;
+            raw_object_key: string | null;
+          }>()
+      ).results;
+      deleted += await deleteChunk(rows);
+    }
+  } else {
+    while (true) {
+      const rows = (
+        await env.DB.prepare(
+          "SELECT id,text_object_key,html_object_key,raw_object_key FROM messages WHERE is_deleted=1 LIMIT 40",
+        ).all<{
+          id: string;
+          text_object_key: string | null;
+          html_object_key: string | null;
+          raw_object_key: string | null;
+        }>()
+      ).results;
+      if (!rows.length) break;
+      const removed = await deleteChunk(rows);
+      deleted += removed;
+      if (removed === 0) break;
+    }
+  }
+
+  if (candidateKeys.size) {
+    const referenced = new Set<string>();
+    for (const keyBatch of chunkList([...candidateKeys], 30)) {
+      const inClause = placeholders(keyBatch.length);
+      const [failures, remainingMessages] = await Promise.all([
+        env.DB.prepare(
+          `SELECT raw_object_key AS key FROM inbound_failures WHERE resolved_at IS NULL AND raw_object_key IN (${inClause})`,
+        )
+          .bind(...keyBatch)
+          .all<{ key: string }>(),
+        env.DB.prepare(
+          `SELECT raw_object_key AS key FROM messages WHERE raw_object_key IN (${inClause})
+           UNION SELECT text_object_key AS key FROM messages WHERE text_object_key IN (${inClause})
+           UNION SELECT html_object_key AS key FROM messages WHERE html_object_key IN (${inClause})`,
+        )
+          .bind(...keyBatch, ...keyBatch, ...keyBatch)
+          .all<{ key: string }>(),
+      ]);
+      for (const row of failures.results) if (row.key) referenced.add(row.key);
+      for (const row of remainingMessages.results)
+        if (row.key) referenced.add(row.key);
+    }
+    const removable = [...candidateKeys].filter((key) => !referenced.has(key));
+    for (const keyBatch of chunkList(removable, 500)) {
+      try {
+        await env.MAIL_STORAGE.delete(keyBatch);
+      } catch (error) {
+        console.error("r2_cleanup_failed", {
+          count: keyBatch.length,
+          error,
+        });
+      }
+    }
+  }
+  return deleted;
+}
+
+app.post("/trash/empty", async (c) => {
+  const deleted = await purgeDeletedMessages(c.env);
+  return c.json({ ok: true, deleted });
+});
 app.delete("/:id", async (c) => {
+  if (c.req.query("permanent") === "1") {
+    const row = await c.env.DB.prepare(
+      "SELECT is_deleted FROM messages WHERE id=?",
+    )
+      .bind(c.req.param("id"))
+      .first<{ is_deleted: number }>();
+    if (!row)
+      return c.json({ error: "Message not found", code: "NOT_FOUND" }, 404);
+    if (!row.is_deleted)
+      return c.json(
+        {
+          error: "Move message to trash before deleting permanently",
+          code: "NOT_IN_TRASH",
+        },
+        409,
+      );
+    await purgeDeletedMessages(c.env, [c.req.param("id")]);
+    return c.json({ ok: true, permanent: true });
+  }
   const result = await c.env.DB.prepare(
     "UPDATE messages SET is_deleted=1 WHERE id=? RETURNING id",
   )

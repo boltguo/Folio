@@ -185,6 +185,14 @@ export default {
     unarchive: "取消归档",
     restore: "恢复邮件",
     moveToTrash: "移到回收站",
+    deleteForever: "彻底删除",
+    deleteForeverConfirm:
+      "彻底删除这封邮件及对应的存储文件（正文、原文与附件）？此操作无法撤销。",
+    deletedForever: "邮件已彻底删除",
+    emptyTrash: "清空回收站",
+    emptyTrashConfirm:
+      "彻底删除回收站中的全部邮件及对应的存储文件？此操作无法撤销。",
+    trashEmptied: "回收站已清空",
     markUnread: "标为未读",
     markRead: "标为已读",
     confirming: "正在确认…",
@@ -403,6 +411,7 @@ export default {
     RAW_UNAVAILABLE: "未保存原始邮件，请检查 Cloudflare 路由日志。",
     RECEIVING_DISABLED: "请先启用邮箱收件，再恢复邮件。",
     RAW_MISSING: "找不到已保存的原始邮件。",
+    NOT_IN_TRASH: "请先将邮件移入回收站，再彻底删除。",
     TOO_LARGE: "请求内容过大。",
     technical: "详细信息：{detail}",
   },

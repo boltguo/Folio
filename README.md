@@ -260,7 +260,7 @@ Open the URL printed in the terminal. `setup:local` creates `.dev.vars` with an 
 
 - Single administrator; no multi-user isolation, IMAP / POP3, contacts or built-in spam engine.
 - Drafts do not sync across devices; clearing site data removes the saved draft.
-- Failed ingestion can be inspected and replayed in Settings, but there are no automatic queue retries. D1 and R2 do not share a transaction. Deletion does not clean up R2 objects; arrange your own backups.
+- Failed ingestion can be inspected and replayed in Settings, but there are no automatic queue retries. D1 and R2 do not share a transaction. Moving mail to Trash preserves R2 objects for recovery; permanently deleting from Trash or emptying Trash cleans up unreferenced R2 objects, though you should still arrange your own backups.
 - If a D1 outage prevents recording an ingestion failure, inspect Workers logs. When raw mail was saved, the logged `rawKey` locates its `.eml` file in R2. Mailbox lookup or R2 write failures may leave no raw mail to recover.
 - If a send outcome is unknown, retry the original email instead of creating a duplicate. The safe retry window is 23 hours; check the delivery outcome in Resend before sending again after that window.
 
