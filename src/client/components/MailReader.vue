@@ -175,10 +175,20 @@ const size = (bytes: number) =>
       <MailReaderSkeleton v-if="store.opening" />
       <article
         v-else
-        class="flex-1 min-h-0 overflow-y-auto"
+        class="flex-1 min-h-0"
+        :class="
+          message.body_html
+            ? 'flex flex-col overflow-hidden'
+            : 'overflow-y-auto'
+        "
         :aria-busy="store.opening"
       >
-        <div class="p-5 lg:p-6 border-b border-default">
+        <div
+          class="p-5 lg:p-6 border-b border-default"
+          :class="
+            message.body_html ? 'shrink-0 max-h-[38%] overflow-y-auto' : ''
+          "
+        >
           <div
             class="flex items-center justify-between gap-3 text-xs text-dimmed mb-4"
           >
@@ -236,14 +246,17 @@ const size = (bytes: number) =>
             </a>
           </div>
         </div>
-        <div class="p-5 lg:p-6">
-          <DeliveryStatus
-            v-if="message.direction === 'outbound'"
-            :message="message"
-            :retrying="retrying"
-            @retry="emit('retry')"
-          />
-          <div v-if="message.body_html" class="space-y-3">
+        <template v-if="message.body_html">
+          <div
+            v-if="message.direction === 'outbound' || hasRemoteImages"
+            class="px-5 lg:px-6 pt-4 shrink-0 space-y-3"
+          >
+            <DeliveryStatus
+              v-if="message.direction === 'outbound'"
+              :message="message"
+              :retrying="retrying"
+              @retry="emit('retry')"
+            />
             <div
               v-if="hasRemoteImages"
               class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-elevated text-xs text-muted"
@@ -261,16 +274,45 @@ const size = (bytes: number) =>
                 >{{ t("mail.loadImages") }}</UButton
               >
             </div>
-            <iframe
-              :srcdoc="emailDocument"
-              :title="t('mail.body')"
-              :sandbox="mailSandbox"
-              referrerpolicy="no-referrer"
-              class="w-full min-h-[500px] bg-white border-0"
-            />
           </div>
+          <iframe
+            :srcdoc="emailDocument"
+            :title="t('mail.body')"
+            :sandbox="mailSandbox"
+            referrerpolicy="no-referrer"
+            class="flex-1 min-h-[240px] w-full bg-white border-0"
+          />
+          <div
+            v-if="message.attachments.length"
+            class="px-5 lg:px-6 py-3 border-t border-default shrink-0 max-h-36 overflow-y-auto space-y-2"
+          >
+            <p class="text-xs font-medium">
+              {{ t("mail.attachments", { count: message.attachments.length }) }}
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <a
+                v-for="a in message.attachments"
+                :key="a.id"
+                :href="`/api/v1/messages/attachments/${a.id}`"
+                class="inline-flex items-center gap-2 px-3 py-2 border border-default rounded-lg text-xs hover:bg-elevated max-w-full"
+                ><Paperclip class="size-3.5 shrink-0" /><span
+                  class="truncate"
+                  >{{ a.filename }}</span
+                ><small class="text-dimmed shrink-0">{{
+                  t("mail.attachmentSize", { size: size(a.size) })
+                }}</small></a
+              >
+            </div>
+          </div>
+        </template>
+        <div v-else class="p-5 lg:p-6">
+          <DeliveryStatus
+            v-if="message.direction === 'outbound'"
+            :message="message"
+            :retrying="retrying"
+            @retry="emit('retry')"
+          />
           <pre
-            v-else
             class="whitespace-pre-wrap break-words font-sans text-sm leading-7 text-toned"
             >{{ message.body_text || t("mail.noBody") }}</pre>
           <div v-if="message.attachments.length" class="mt-6 space-y-2">
