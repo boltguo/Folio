@@ -4,6 +4,7 @@ import type {
   MailMessage,
   MessageDetail,
   MessagePage,
+  OAuthGrant,
   Settings,
 } from "../../shared/types";
 
@@ -54,6 +55,7 @@ export const useMailStore = defineStore("mail", {
     resendConfigured: false,
     webhookConfigured: false,
     failures: [] as Settings["failures"],
+    oauthGrants: [] as OAuthGrant[],
   }),
   actions: {
     async load(reset = false): Promise<void> {
@@ -352,6 +354,7 @@ export const useMailStore = defineStore("mail", {
       this.resendConfigured = settings.resendConfigured;
       this.webhookConfigured = settings.webhookConfigured;
       this.failures = settings.failures;
+      this.oauthGrants = settings.oauthGrants || [];
     },
     reset() {
       this.sessionGeneration++;
@@ -371,6 +374,7 @@ export const useMailStore = defineStore("mail", {
       this.loading = false;
       this.stats = { domains: 0, mailboxes: 0, messages: 0, unread: 0 };
       this.failures = [];
+      this.oauthGrants = [];
       this.resendConfigured = false;
       this.webhookConfigured = false;
       this.undoAction = null;

@@ -104,6 +104,16 @@ export interface InboundFailure {
   resolved_at: number | null;
 }
 
+export interface OAuthGrant {
+  id: string;
+  client_id: string;
+  client_name: string;
+  scope: string;
+  created_at: number;
+  last_used_at: number | null;
+  refresh_expires_at: number;
+}
+
 export interface Settings {
   stats: {
     domains: number;
@@ -114,6 +124,7 @@ export interface Settings {
   resendConfigured: boolean;
   webhookConfigured: boolean;
   failures: InboundFailure[];
+  oauthGrants?: OAuthGrant[];
 }
 
 export interface ComposeAttachment {

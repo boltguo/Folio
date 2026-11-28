@@ -17,12 +17,31 @@ app.get("/", async (c) => {
   const failures = await c.env.DB.prepare(
     "SELECT id,recipient,reason,raw_object_key,created_at,resolved_at FROM inbound_failures WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT 20",
   ).all();
+  const oauthGrants = await c.env.DB.prepare(
+    `SELECT t.id,t.client_id,c.client_name,t.scope,t.created_at,t.last_used_at,t.refresh_expires_at
+     FROM oauth_tokens t JOIN oauth_clients c ON c.client_id=t.client_id
+     WHERE t.revoked_at IS NULL AND t.refresh_expires_at > ?
+     ORDER BY COALESCE(t.last_used_at, t.created_at) DESC LIMIT 50`,
+  )
+    .bind(now())
+    .all();
   return c.json({
     stats,
     resendConfigured: !!c.env.RESEND_API_KEY,
     webhookConfigured: !!c.env.RESEND_WEBHOOK_SECRET,
     failures: failures.results,
+    oauthGrants: oauthGrants.results,
   });
+});
+app.delete("/oauth-grants/:id", async (c) => {
+  const revoked = await c.env.DB.prepare(
+    "UPDATE oauth_tokens SET revoked_at=? WHERE id=? AND revoked_at IS NULL RETURNING id",
+  )
+    .bind(now(), c.req.param("id"))
+    .first();
+  return revoked
+    ? c.json({ ok: true })
+    : c.json({ error: "Authorization not found", code: "NOT_FOUND" }, 404);
 });
 app.post("/check-resend", async (c) => {
   const lookup = await checkResendDomains(c.env);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import UCard from "@nuxt/ui/components/Card.vue";
 import UButton from "@nuxt/ui/components/Button.vue";
@@ -9,10 +10,11 @@ import {
   Send,
   Inbox,
   CircleCheck,
+  Plug,
 } from "lucide-vue-next";
 import LanguageSelect from "./LanguageSelect.vue";
 import { useMailStore } from "../stores/mail";
-import type { ResendCheckResult } from "../../shared/types";
+import type { OAuthGrant, ResendCheckResult } from "../../shared/types";
 defineProps<{
   checkingResend: boolean;
   resendCheck: ResendCheckResult | null;
@@ -22,10 +24,13 @@ const emit = defineEmits<{
   logout: [];
   failure: [id: string, action: "replay" | "dismiss"];
   checkResend: [];
+  copyMcp: [url: string];
+  revokeGrant: [grant: OAuthGrant];
 }>();
 const store = useMailStore();
 const { t, locale } = useI18n();
 const cardUi = { header: "px-5 py-4", body: "p-5" };
+const mcpEndpoint = computed(() => `${window.location.origin}/mcp`);
 const date = (value: number) =>
   new Intl.DateTimeFormat(locale.value, {
     month: "short",
@@ -209,6 +214,92 @@ const date = (value: number) =>
           {{ t("settings.configHint") }}
         </p></template
       >
+    </UCard>
+    <UCard :ui="{ ...cardUi, body: 'p-0 sm:p-0' }">
+      <template #header
+        ><div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <Plug class="size-4 text-muted" />
+            <h2 class="text-sm font-semibold">{{ t("settings.mcpTitle") }}</h2>
+            <UBadge
+              v-if="store.oauthGrants.length"
+              color="neutral"
+              variant="subtle"
+              size="sm"
+              >{{ store.oauthGrants.length }}</UBadge
+            >
+          </div>
+        </div></template
+      >
+      <div class="px-5 py-4 space-y-3 border-b border-default">
+        <p class="text-sm leading-6 text-muted">
+          {{ t("settings.mcpHint") }}
+        </p>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <span class="block text-xs text-muted">{{
+              t("settings.mcpEndpoint")
+            }}</span>
+            <code
+              class="block text-xs font-mono text-highlighted break-all mt-1"
+              >{{ mcpEndpoint }}</code
+            >
+          </div>
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-copy"
+            @click="emit('copyMcp', mcpEndpoint)"
+            >{{ t("settings.mcpCopy") }}</UButton
+          >
+        </div>
+      </div>
+      <div
+        v-if="!store.oauthGrants.length"
+        class="px-5 py-5 text-sm text-muted"
+      >
+        {{ t("settings.mcpNoClients") }}
+      </div>
+      <ul v-else class="divide-y divide-default">
+        <li
+          v-for="grant in store.oauthGrants"
+          :key="grant.id"
+          class="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
+        >
+          <div class="min-w-0 space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <b class="text-sm font-medium text-highlighted break-all">{{
+                grant.client_name
+              }}</b>
+              <UBadge
+                v-for="scope in grant.scope.split(' ').filter(Boolean)"
+                :key="scope"
+                :color="scope === 'mail:send' ? 'warning' : 'neutral'"
+                variant="subtle"
+                size="sm"
+                >{{ scope }}</UBadge
+              >
+            </div>
+            <p class="text-xs text-muted">
+              {{
+                grant.last_used_at
+                  ? t("settings.mcpLastUsed", {
+                      time: date(grant.last_used_at),
+                    })
+                  : t("settings.mcpNeverUsed")
+              }}
+            </p>
+          </div>
+          <UButton
+            size="xs"
+            color="error"
+            variant="ghost"
+            @click="emit('revokeGrant', grant)"
+            >{{ t("settings.mcpRevoke") }}</UButton
+          >
+        </li>
+      </ul>
     </UCard>
     <UCard :ui="{ ...cardUi, body: 'p-0 sm:p-0' }">
       <template #header

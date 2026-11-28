@@ -336,4 +336,114 @@ describe("OAuth 2.1 + PKCE + DCR", () => {
     expect(deniedUrl.searchParams.get("error")).toBe("access_denied");
     expect(deniedUrl.searchParams.get("state")).toBe("deny-state");
   });
+
+  it("lists active OAuth grants in Settings and allows admin revocation", async () => {
+    const redirectUri = "https://claude.ai/api/mcp/auth_callback";
+    const registered = await (
+      await req("/oauth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_name: "Daily Digest Bot",
+          redirect_uris: [redirectUri],
+        }),
+      })
+    ).json<{ client_id: string }>();
+
+    const { verifier, challenge } = await pkcePair("s".repeat(50));
+    const loginRes = await req("/oauth/authorize", {
+      method: "POST",
+      headers: {
+        Origin: "https://mail.example.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        client_id: registered.client_id,
+        redirect_uri: redirectUri,
+        state: "s1",
+        scope: "",
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+        resource: "https://mail.example.com/mcp",
+        step: "login",
+        email: env.ADMIN_EMAIL!,
+        password: env.ADMIN_PASSWORD!,
+      }).toString(),
+    });
+    const cookie = loginRes.headers.get("Set-Cookie")!.split(";")[0];
+    const csrf = extractInputValue(await loginRes.text(), "csrf");
+
+    const approveBody = new URLSearchParams({
+      client_id: registered.client_id,
+      redirect_uri: redirectUri,
+      state: "s1",
+      scope: "",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      resource: "https://mail.example.com/mcp",
+      step: "consent",
+      csrf,
+      decision: "approve",
+    });
+    approveBody.append("granted_scope", "mail:read");
+    const approved = await req("/oauth/authorize", {
+      method: "POST",
+      headers: {
+        Origin: "https://mail.example.com",
+        Cookie: cookie,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: approveBody.toString(),
+    });
+    const code = new URL(approved.headers.get("Location")!).searchParams.get(
+      "code",
+    )!;
+    const tokens = await (
+      await req("/oauth/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          client_id: registered.client_id,
+          redirect_uri: redirectUri,
+          code,
+          code_verifier: verifier,
+        }).toString(),
+      })
+    ).json<{ access_token: string }>();
+
+    const settingsBefore = await (
+      await req("/api/v1/settings", {
+        headers: { Cookie: cookie },
+      })
+    ).json<{
+      oauthGrants: Array<{ id: string; client_name: string; scope: string }>;
+    }>();
+    const grant = settingsBefore.oauthGrants.find(
+      (g) => g.client_name === "Daily Digest Bot",
+    );
+    expect(grant).toBeDefined();
+    expect(grant?.scope).toBe("mail:read");
+
+    const delRes = await req(`/api/v1/settings/oauth-grants/${grant!.id}`, {
+      method: "DELETE",
+      headers: {
+        Origin: "https://mail.example.com",
+        Cookie: cookie,
+      },
+    });
+    expect(delRes.status).toBe(200);
+
+    const settingsAfter = await (
+      await req("/api/v1/settings", {
+        headers: { Cookie: cookie },
+      })
+    ).json<{ oauthGrants: Array<{ id: string }> }>();
+    expect(settingsAfter.oauthGrants.some((g) => g.id === grant!.id)).toBe(
+      false,
+    );
+    expect(
+      await verifyBearerToken(env, `Bearer ${tokens.access_token}`),
+    ).toBeNull();
+  });
 });
