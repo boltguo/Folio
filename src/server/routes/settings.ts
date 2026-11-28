@@ -1,7 +1,9 @@
 import { Hono } from "hono";
 import type { Env, Variables } from "../types";
+import type { ResendCheckResult } from "../../shared/types";
 import { now } from "../lib";
 import { findMailbox, storeInbound } from "../services/inbound";
+import { checkResendDomains } from "../services/resend";
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 app.get("/", async (c) => {
@@ -21,6 +23,38 @@ app.get("/", async (c) => {
     webhookConfigured: !!c.env.RESEND_WEBHOOK_SECRET,
     failures: failures.results,
   });
+});
+app.post("/check-resend", async (c) => {
+  const lookup = await checkResendDomains(c.env);
+  const localDomains = (
+    await c.env.DB.prepare(
+      "SELECT id,name,sending_enabled FROM domains ORDER BY name",
+    ).all<{ id: string; name: string; sending_enabled: number }>()
+  ).results;
+  const byName = new Map(lookup.domains.map((domain) => [domain.name, domain]));
+  const domains =
+    lookup.keyStatus === "valid"
+      ? localDomains.map((domain) => {
+          const remote = byName.get(domain.name.toLowerCase());
+          const verified = remote?.status === "verified";
+          const sendingOk = remote ? remote.sendingEnabled !== false : false;
+          return {
+            id: domain.id,
+            name: domain.name,
+            folioSendingEnabled: !!domain.sending_enabled,
+            resendStatus: remote ? remote.status : null,
+            resendSendingEnabled: remote ? remote.sendingEnabled : null,
+            ready: verified && sendingOk,
+          };
+        })
+      : [];
+  const result: ResendCheckResult = {
+    ok: lookup.keyStatus === "valid" || lookup.keyStatus === "sending_only",
+    keyStatus: lookup.keyStatus,
+    detail: lookup.detail,
+    domains,
+  };
+  return c.json(result);
 });
 app.post("/failures/:id/replay", async (c) => {
   const failure = await c.env.DB.prepare(

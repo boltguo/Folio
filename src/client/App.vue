@@ -70,7 +70,12 @@ import {
   hasComposeContent,
   mailboxesForDomain,
 } from "./lib/workspace";
-import type { Domain, Mailbox, MailMessage } from "../shared/types";
+import type {
+  Domain,
+  Mailbox,
+  MailMessage,
+  ResendCheckResult,
+} from "../shared/types";
 
 const store = useMailStore();
 const { t, te, locale } = useI18n();
@@ -103,6 +108,8 @@ const setupDomain = computed(() =>
   domains.value.find((d) => d.id === setupDomainId.value),
 );
 const domainUpdating = ref(false);
+const checkingResend = ref(false);
+const resendCheck = ref<ResendCheckResult | null>(null);
 const emptyCompose = emptyDraft;
 const compose = ref(emptyCompose()),
   showCc = ref(false),
@@ -419,6 +426,7 @@ function sessionExpired() {
   domainModal.value = false;
   mailboxModal.value = false;
   settingsOpen.value = false;
+  resendCheck.value = null;
   answerConfirmation(false);
 }
 async function logout() {
@@ -777,6 +785,20 @@ async function handleFailure(id: string, action: "replay" | "dismiss") {
     },
     action === "replay" ? t("settings.replayed") : t("settings.dismissed"),
   );
+}
+async function checkResend() {
+  if (checkingResend.value) return;
+  checkingResend.value = true;
+  try {
+    resendCheck.value = await post<ResendCheckResult>(
+      "/settings/check-resend",
+      {},
+    );
+  } catch (error) {
+    notify(errorMessage(error));
+  } finally {
+    checkingResend.value = false;
+  }
 }
 function changePage(direction: number) {
   store.offset = Math.max(0, store.offset + direction * store.limit);
@@ -1362,9 +1384,12 @@ onUnmounted(() => {
           </section>
           <section v-else class="management-page">
             <SettingsPanel
+              :checking-resend="checkingResend"
+              :resend-check="resendCheck"
               @password="settingsOpen = true"
               @logout="logout"
               @failure="handleFailure"
+              @check-resend="checkResend"
             />
           </section>
         </template>

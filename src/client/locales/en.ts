@@ -290,6 +290,20 @@ const en = {
     webhookKey: "Webhook signing secret: {status}",
     configHint:
       "Checks only whether settings exist, not whether DNS or services are working.",
+    checkResend: "Check Resend",
+    checkingResend: "Checking…",
+    resendStatus: {
+      missing: "RESEND_API_KEY is not configured.",
+      valid: "Resend API key is valid.",
+      sending_only:
+        "Resend API key is valid (sending-only permission; domain list cannot be queried).",
+      invalid: "Resend API key is invalid or unauthorized.",
+      error: "Could not reach Resend.",
+    },
+    resendDomainReady: "Verified",
+    resendDomainNotAdded: "Not in Resend",
+    resendDomainPending: "Status: {status}",
+    resendDomainDisabled: "Sending off in Resend",
     overview: "Overview",
     failures: "Recent unresolved incoming mail issues (up to 20)",
     noFailures: "No unresolved issues.",
