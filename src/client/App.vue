@@ -35,7 +35,7 @@ import {
   Maximize2,
   Minimize2,
 } from "lucide-vue-next";
-import { useMailStore } from "./stores/mail";
+import { useMailStore, type BatchMailAction } from "./stores/mail";
 import {
   api,
   ApiError,
@@ -812,6 +812,18 @@ async function emptyTrash() {
   const deleted = await store.emptyTrash();
   if (deleted !== null) notify(t("mail.trashEmptied"));
 }
+async function handleBatch(ids: string[], action: BatchMailAction) {
+  if (!ids.length) return;
+  if (
+    action === "deleteForever" &&
+    !(await confirmAction(
+      t("mail.batchDeleteForeverConfirm", { count: ids.length }),
+    ))
+  )
+    return;
+  const count = await store.batchUpdate(ids, action);
+  if (count !== null) notify(t("mail.batchUpdated", { count }));
+}
 function changePage(direction: number) {
   store.offset = Math.max(0, store.offset + direction * store.limit);
   store.clearSelection();
@@ -1244,6 +1256,7 @@ onUnmounted(() => {
             @setup="navigate(domains.length ? 'mailboxes' : 'domains')"
             @compose="startCompose()"
             @empty-trash="emptyTrash"
+            @batch="handleBatch"
           />
           <MailReader
             :email-document="emailDocument"

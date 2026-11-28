@@ -358,6 +358,49 @@ export async function purgeDeletedMessages(
   return deleted;
 }
 
+const batchInput = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(100),
+  action: z.enum([
+    "read",
+    "unread",
+    "archive",
+    "unarchive",
+    "trash",
+    "restore",
+    "deleteForever",
+  ]),
+});
+
+app.post("/batch", async (c) => {
+  const b = batchInput.parse(await c.req.json());
+  const uniqueIds = [...new Set(b.ids)];
+  if (b.action === "deleteForever") {
+    const count = await purgeDeletedMessages(c.env, uniqueIds);
+    return c.json({ ok: true, count });
+  }
+  const sqlByAction: Record<
+    Exclude<z.infer<typeof batchInput>["action"], "deleteForever">,
+    string
+  > = {
+    read: "UPDATE messages SET is_read=1 WHERE id IN",
+    unread: "UPDATE messages SET is_read=0 WHERE id IN",
+    archive: "UPDATE messages SET is_archived=1 WHERE is_deleted=0 AND id IN",
+    unarchive: "UPDATE messages SET is_archived=0 WHERE is_deleted=0 AND id IN",
+    trash: "UPDATE messages SET is_deleted=1 WHERE id IN",
+    restore: "UPDATE messages SET is_deleted=0 WHERE id IN",
+  };
+  let count = 0;
+  for (const batch of chunkList(uniqueIds, 40)) {
+    const updated = await c.env.DB.prepare(
+      `${sqlByAction[b.action]} (${placeholders(batch.length)}) RETURNING id`,
+    )
+      .bind(...batch)
+      .all<{ id: string }>();
+    count += updated.results.length;
+  }
+  return c.json({ ok: true, count });
+});
+
 app.post("/trash/empty", async (c) => {
   const deleted = await purgeDeletedMessages(c.env);
   return c.json({ ok: true, deleted });

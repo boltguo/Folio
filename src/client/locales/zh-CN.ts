@@ -193,6 +193,14 @@ export default {
     emptyTrashConfirm:
       "彻底删除回收站中的全部邮件及对应的存储文件？此操作无法撤销。",
     trashEmptied: "回收站已清空",
+    selectMessages: "批量选择",
+    exitSelect: "退出选择",
+    selectAll: "全选本页",
+    clearSelection: "取消全选",
+    selectedCount: "已选 {count} 封",
+    batchUpdated: "已处理 {count} 封邮件",
+    batchDeleteForeverConfirm:
+      "彻底删除已选中的 {count} 封邮件及对应的存储文件？此操作无法撤销。",
     markUnread: "标为未读",
     markRead: "标为已读",
     confirming: "正在确认…",

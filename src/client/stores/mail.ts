@@ -14,6 +14,15 @@ type MessageChanges = {
   isRead?: boolean;
 };
 
+export type BatchMailAction =
+  | "read"
+  | "unread"
+  | "archive"
+  | "unarchive"
+  | "trash"
+  | "restore"
+  | "deleteForever";
+
 export const useMailStore = defineStore("mail", {
   state: () => ({
     messages: [] as MailMessage[],
@@ -273,6 +282,40 @@ export const useMailStore = defineStore("mail", {
         this.undoAction = null;
         await Promise.all([this.load(true), this.loadStats()]);
         return result.deleted;
+      } catch (error) {
+        if (generation === this.sessionGeneration)
+          this.error = errorMessage(error);
+        return null;
+      } finally {
+        if (generation === this.sessionGeneration) this.updating = false;
+      }
+    },
+    async batchUpdate(
+      ids: string[],
+      action: BatchMailAction,
+    ): Promise<number | null> {
+      const uniqueIds = [...new Set(ids)].filter(Boolean);
+      if (!uniqueIds.length || this.updating) return null;
+      this.updating = true;
+      const generation = this.sessionGeneration;
+      try {
+        const result = await post<{ count: number }>("/messages/batch", {
+          ids: uniqueIds,
+          action,
+        });
+        if (generation !== this.sessionGeneration) return null;
+        if (this.selected && uniqueIds.includes(this.selected.id)) {
+          if (action === "deleteForever") this.clearSelection();
+          else if (action === "read") this.selected.is_read = 1;
+          else if (action === "unread") this.selected.is_read = 0;
+          else if (action === "archive") this.selected.is_archived = 1;
+          else if (action === "unarchive") this.selected.is_archived = 0;
+          else if (action === "trash") this.selected.is_deleted = 1;
+          else if (action === "restore") this.selected.is_deleted = 0;
+        }
+        this.undoAction = null;
+        await Promise.all([this.load(), this.loadStats()]);
+        return result.count;
       } catch (error) {
         if (generation === this.sessionGeneration)
           this.error = errorMessage(error);

@@ -353,4 +353,19 @@ describe("recoverable message actions", () => {
     expect(api).not.toHaveBeenCalled();
     expect(store.updating).toBe(false);
   });
+  it("runs batch updates, clears selection on permanent delete, and refreshes list", async () => {
+    responses();
+    const { post } = await import("../src/client/lib/api");
+    vi.mocked(post).mockResolvedValueOnce({ ok: true, count: 2 });
+    const store = useMailStore();
+    store.selected = detail("mail");
+    const count = await store.batchUpdate(["mail", "other"], "deleteForever");
+    expect(count).toBe(2);
+    expect(post).toHaveBeenCalledWith("/messages/batch", {
+      ids: ["mail", "other"],
+      action: "deleteForever",
+    });
+    expect(store.selected).toBeNull();
+    expect(store.updating).toBe(false);
+  });
 });

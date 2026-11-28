@@ -199,6 +199,14 @@ const en = {
     emptyTrashConfirm:
       "Permanently delete all messages in Trash and their stored files? This cannot be undone.",
     trashEmptied: "Trash emptied",
+    selectMessages: "Select messages",
+    exitSelect: "Done selecting",
+    selectAll: "Select all",
+    clearSelection: "Clear selection",
+    selectedCount: "{count} selected",
+    batchUpdated: "Updated {count} message(s)",
+    batchDeleteForeverConfirm:
+      "Permanently delete {count} selected message(s) and their stored files? This cannot be undone.",
     markUnread: "Mark unread",
     markRead: "Mark read",
     confirming: "Checking…",

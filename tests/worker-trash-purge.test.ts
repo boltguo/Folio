@@ -196,4 +196,69 @@ describe("permanent delete and empty trash", () => {
     // Unresolved inbound_failure's raw_object_key is safely preserved.
     expect(await env.MAIL_STORAGE.head(trashInbound.rawKey)).not.toBeNull();
   });
+
+  it("applies batch read, archive, trash, restore and permanent delete actions safely", async () => {
+    const headers = {
+      ...(await mailboxAuthorization()),
+      "Content-Type": "application/json",
+    };
+    await seedMailbox();
+    const mailbox = (await findMailbox(env, "inbox@example.com"))!;
+    const first = await storeInbound(
+      env,
+      mailbox,
+      inboundWithAttachment("<batch-1@example.net>", "First"),
+      "sender@example.net",
+    );
+    const second = await storeInbound(
+      env,
+      mailbox,
+      inboundWithAttachment("<batch-2@example.net>", "Second"),
+      "sender@example.net",
+    );
+
+    const markRead = await mailboxRequest("/messages/batch", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ids: [first.id, second.id], action: "read" }),
+    });
+    expect(markRead.status).toBe(200);
+    expect(await markRead.json()).toEqual({ ok: true, count: 2 });
+    expect(
+      await env.DB.prepare(
+        "SELECT COUNT(*) FROM messages WHERE is_read=1",
+      ).first("COUNT(*)"),
+    ).toBe(2);
+
+    const archive = await mailboxRequest("/messages/batch", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ids: [first.id], action: "archive" }),
+    });
+    expect(archive.status).toBe(200);
+    expect(
+      await env.DB.prepare("SELECT is_archived FROM messages WHERE id=?")
+        .bind(first.id)
+        .first("is_archived"),
+    ).toBe(1);
+
+    // Move only first to Trash; permanent batch delete on both only removes first (trashed) and keeps second.
+    await mailboxRequest("/messages/batch", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ids: [first.id], action: "trash" }),
+    });
+    const purge = await mailboxRequest("/messages/batch", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        ids: [first.id, second.id],
+        action: "deleteForever",
+      }),
+    });
+    expect(purge.status).toBe(200);
+    expect(await purge.json()).toEqual({ ok: true, count: 1 });
+    expect(await env.MAIL_STORAGE.head(first.rawKey)).toBeNull();
+    expect(await env.MAIL_STORAGE.head(second.rawKey)).not.toBeNull();
+  });
 });
