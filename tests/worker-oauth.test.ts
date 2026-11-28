@@ -446,4 +446,51 @@ describe("OAuth 2.1 + PKCE + DCR", () => {
       await verifyBearerToken(env, `Bearer ${tokens.access_token}`),
     ).toBeNull();
   });
+
+  it("omits form-action CSP restriction for OAuth redirects and bounces cross-site GETs once to reuse SameSite=Strict sessions", async () => {
+    const redirectUri = "https://oauth-redirect.googleusercontent.com/r/folio";
+    const registered = await (
+      await req("/oauth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_name: "Google",
+          redirect_uris: [redirectUri],
+        }),
+      })
+    ).json<{ client_id: string }>();
+
+    const { challenge } = await pkcePair("g".repeat(50));
+    const authQuery = new URLSearchParams({
+      response_type: "code",
+      client_id: registered.client_id,
+      redirect_uri: redirectUri,
+      state: "google-state",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    });
+
+    // Cross-site navigation without cookie triggers a one-time same-origin meta refresh.
+    const crossSite = await req(`/oauth/authorize?${authQuery}`, {
+      headers: { "Sec-Fetch-Site": "cross-site" },
+    });
+    expect(crossSite.status).toBe(200);
+    const csp = crossSite.headers.get("Content-Security-Policy") || "";
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).not.toContain("form-action");
+    const bounceHtml = await crossSite.text();
+    expect(bounceHtml).toContain('http-equiv="refresh"');
+    expect(bounceHtml).toContain("_same_site=1");
+
+    // Following the bounce without a cookie renders the login form instead of looping.
+    authQuery.set("_same_site", "1");
+    const afterBounce = await req(`/oauth/authorize?${authQuery}`, {
+      headers: { "Sec-Fetch-Site": "cross-site" },
+    });
+    expect(afterBounce.status).toBe(200);
+    const loginHtml = await afterBounce.text();
+    expect(loginHtml).not.toContain('http-equiv="refresh"');
+    expect(loginHtml).toContain('name="step" value="login"');
+  });
 });
