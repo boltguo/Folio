@@ -32,7 +32,10 @@ export function normalizeContentId(value: string): string {
   } catch {
     // Keep original characters when percent-encoding is malformed.
   }
-  return id.replace(/^<+|>+$/g, "").trim().toLowerCase();
+  return id
+    .replace(/^<+|>+$/g, "")
+    .trim()
+    .toLowerCase();
 }
 
 function isRemoteSrcset(value: string): boolean {
@@ -87,9 +90,7 @@ export function inspectMailHtml(html: string): MailHtmlInspection {
     if (isRemoteSrcset(srcset)) hasRemoteImages = true;
   });
   content.querySelectorAll("image").forEach((image) => {
-    checkSource(
-      image.getAttribute("href") || image.getAttribute("xlink:href"),
-    );
+    checkSource(image.getAttribute("href") || image.getAttribute("xlink:href"));
   });
   content.querySelectorAll("[background]").forEach((element) => {
     checkSource(element.getAttribute("background"));

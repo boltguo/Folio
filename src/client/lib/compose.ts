@@ -28,7 +28,11 @@ export function replyAllRecipients(
   const take = (addresses: string[]) =>
     addresses.filter((address) => {
       const normalized = address.trim().toLowerCase();
-      if (!normalized || seen.has(normalized) || owned.has(baseAddress(normalized)))
+      if (
+        !normalized ||
+        seen.has(normalized) ||
+        owned.has(baseAddress(normalized))
+      )
         return false;
       seen.add(normalized);
       return true;

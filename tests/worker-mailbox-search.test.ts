@@ -138,11 +138,11 @@ describe("practical literal mail search", () => {
 
   it("prefers plain text over HTML when both parts exist", async () => {
     const { messageSnippet } = await import("../src/server/services/mime");
-    expect(
-      messageSnippet("Plain   preview", "<p>HTML preview</p>"),
-    ).toBe("Plain preview");
-    expect(
-      messageSnippet("   ", "<p>A &amp;lt; B</p><p>Next</p>"),
-    ).toBe("A &lt; B Next");
+    expect(messageSnippet("Plain   preview", "<p>HTML preview</p>")).toBe(
+      "Plain preview",
+    );
+    expect(messageSnippet("   ", "<p>A &amp;lt; B</p><p>Next</p>")).toBe(
+      "A &lt; B Next",
+    );
   });
 });

@@ -150,7 +150,9 @@ describe("email images", () => {
         },
       },
     );
-    expect(document.getElementById("ok")!.getAttribute("src")).toBe(safeDataUrl);
+    expect(document.getElementById("ok")!.getAttribute("src")).toBe(
+      safeDataUrl,
+    );
     expect(document.getElementById("bad")!.getAttribute("src")).toBe(
       "cid:evil@example.com",
     );
