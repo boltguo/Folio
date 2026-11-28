@@ -193,6 +193,8 @@ export default {
     deliveryComplaint: "已投诉垃圾邮件",
     sendRejectedEdit: "这次请求未被接受，请修改草稿后重新发送。",
     privacy: "为保护隐私，外部图片和远程资源已阻止。",
+    loadImages: "显示外部图片",
+    imagesLoaded: "已为当前邮件显示外部图片。",
     body: "邮件正文",
     noBody: "（邮件没有可显示的正文）",
     attachments: "附件 · {count}",

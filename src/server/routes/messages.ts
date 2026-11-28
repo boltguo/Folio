@@ -105,7 +105,7 @@ app.get("/:id", async (c) => {
     .first<DetailRow>();
   if (!m) return c.json({ error: "Message not found", code: "NOT_FOUND" }, 404);
   const attachments = await c.env.DB.prepare(
-    "SELECT id,filename,content_type,size FROM attachments WHERE message_id=?",
+    "SELECT id,filename,content_type,size,content_id FROM attachments WHERE message_id=?",
   )
     .bind(m.id)
     .all<Attachment>();

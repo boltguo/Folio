@@ -13,11 +13,17 @@ import { Star, Paperclip, Inbox, Download } from "lucide-vue-next";
 import { useMailStore } from "../stores/mail";
 import type { ComposeMode } from "../lib/compose";
 import { mailSandbox } from "../lib/mail-document";
-defineProps<{ emailDocument: string; retrying: boolean }>();
+defineProps<{
+  emailDocument: string;
+  retrying: boolean;
+  hasRemoteImages: boolean;
+  remoteImagesLoaded: boolean;
+}>();
 const emit = defineEmits<{
   compose: [mode: ComposeMode];
   retry: [];
   move: [direction: number];
+  loadRemoteImages: [];
 }>();
 const store = useMailStore();
 const { t, locale } = useI18n();
@@ -200,7 +206,7 @@ const size = (bytes: number) =>
             </div>
           </div>
           <div class="text-xs text-muted mt-4 leading-relaxed break-words">
-            {{ t("mail.toLabel") }} {{ message.to_addresses.join(", ") }}
+            <p>{{ t("mail.toLabel") }} {{ message.to_addresses.join(", ") }}</p>
             <p v-if="message.cc_addresses.length">
               {{ t("compose.cc") }} {{ message.cc_addresses.join(", ") }}
             </p>
@@ -225,9 +231,23 @@ const size = (bytes: number) =>
             @retry="emit('retry')"
           />
           <div v-if="message.body_html" class="space-y-3">
-            <p class="text-[11px] text-dimmed leading-relaxed">
-              {{ t("mail.privacy") }}
-            </p>
+            <div
+              v-if="hasRemoteImages"
+              class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-elevated text-xs text-muted"
+            >
+              <span>{{
+                t(remoteImagesLoaded ? "mail.imagesLoaded" : "mail.privacy")
+              }}</span>
+              <UButton
+                v-if="!remoteImagesLoaded"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-image"
+                @click="emit('loadRemoteImages')"
+                >{{ t("mail.loadImages") }}</UButton
+              >
+            </div>
             <iframe
               :srcdoc="emailDocument"
               :title="t('mail.body')"

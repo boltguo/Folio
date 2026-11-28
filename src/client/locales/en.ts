@@ -200,6 +200,8 @@ const en = {
     sendRejectedEdit:
       "This request was not accepted. Correct the draft and send it again.",
     privacy: "External images and remote resources are blocked for privacy.",
+    loadImages: "Show external images",
+    imagesLoaded: "External images are shown for this message.",
     body: "Message body",
     noBody: "(No displayable message body)",
     attachments: "Attachments · {count}",

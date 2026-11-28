@@ -53,7 +53,11 @@ import {
   type ComposeMode,
 } from "./lib/compose";
 import { AttachmentError, createAttachmentQueue } from "./lib/attachments";
-import { mailDocument } from "./lib/mail-document";
+import {
+  inspectMailHtml,
+  loadInlineImages,
+  mailDocument,
+} from "./lib/mail-document";
 import {
   createDraftPersistence,
   DraftNotSavedError,
@@ -208,8 +212,17 @@ function moveSelection(direction: number) {
   const message = store.messages[selectionIndex.value + direction];
   if (message && !store.opening) void store.open(message.id);
 }
+const showRemoteImages = ref(false);
+const inlineImages = ref<Record<string, string>>({});
+let inlineImageController: AbortController | null = null;
+const mailHtmlInfo = computed(() =>
+  inspectMailHtml(store.selected?.body_html || ""),
+);
 const emailDocument = computed(() =>
-  mailDocument(store.selected?.body_html || ""),
+  mailDocument(store.selected?.body_html || "", {
+    allowRemoteImages: showRemoteImages.value,
+    inlineImages: inlineImages.value,
+  }),
 );
 const forwardingMailbox = ref<Mailbox | null>(null),
   forwardingTarget = ref(""),
@@ -819,6 +832,33 @@ watch(
   { deep: true, flush: "sync" },
 );
 watch(
+  () => [store.selected?.id, store.selected?.body_html] as const,
+  ([selectedId, bodyHtml]) => {
+    inlineImageController?.abort();
+    inlineImageController = null;
+    showRemoteImages.value = false;
+    inlineImages.value = {};
+    const selected = store.selected;
+    if (!selectedId || !bodyHtml || !selected?.attachments.length) return;
+    const { contentIds } = mailHtmlInfo.value;
+    if (!contentIds.length) return;
+    const controller = new AbortController();
+    inlineImageController = controller;
+    void loadInlineImages(
+      selected.attachments,
+      contentIds,
+      controller.signal,
+    ).then((loaded) => {
+      if (
+        !controller.signal.aborted &&
+        store.selected?.id === selectedId &&
+        Object.keys(loaded).length
+      )
+        inlineImages.value = loaded;
+    });
+  },
+);
+watch(
   () => store.domainFilter,
   () => {
     if (!filteredMailboxes.value.some((m) => m.id === store.mailboxFilter))
@@ -933,6 +973,7 @@ onMounted(() => {
   }, 30_000);
 });
 onUnmounted(() => {
+  inlineImageController?.abort();
   attachmentQueue.cancel();
   clearTimeout(draftSaveTimer);
   window.removeEventListener("resize", resize);
@@ -1155,9 +1196,12 @@ onUnmounted(() => {
           <MailReader
             :email-document="emailDocument"
             :retrying="retrying"
+            :has-remote-images="mailHtmlInfo.hasRemoteImages"
+            :remote-images-loaded="showRemoteImages"
             @compose="startCompose"
             @retry="store.selected && retry(store.selected)"
             @move="moveSelection"
+            @load-remote-images="showRemoteImages = true"
           />
         </div>
         <template v-else>
