@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   AttachmentError,
   createAttachmentQueue,
+  normalizeAttachmentType,
 } from "../src/client/lib/attachments";
-import type { ComposeAttachment } from "../src/shared/types";
+import type { Attachment, ComposeAttachment } from "../src/shared/types";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -105,5 +106,84 @@ describe("composer attachment reads", () => {
     expect(queue.loading.value).toBe(false);
     await queue.add([file("retry.txt")]);
     expect(draft.attachments[0].filename).toBe("retry.txt");
+  });
+});
+
+describe("forwarded original attachments", () => {
+  const remote = (changes: Partial<Attachment> = {}): Attachment => ({
+    id: "att-1",
+    filename: "invoice.pdf",
+    content_type: "application/pdf",
+    size: 4,
+    ...changes,
+  });
+
+  it("loads original attachments with normalized MIME types while skipping oversized or failed items", async () => {
+    expect(normalizeAttachmentType("Text/Plain; charset=utf-8")).toBe(
+      "text/plain",
+    );
+    expect(normalizeAttachmentType("invalid type")).toBe(
+      "application/octet-stream",
+    );
+
+    const draft = { attachments: [] as ComposeAttachment[] };
+    const queue = createAttachmentQueue(() => draft);
+    const fetcher = vi.fn(async (attachment: Attachment) => {
+      if (attachment.id === "fail") throw new Error("Network error");
+      return "dGVzdA==";
+    });
+    const result = await queue.addRemote(
+      [
+        remote({
+          id: "ok-1",
+          filename: "notes.txt",
+          content_type: "text/plain; charset=utf-8",
+          size: 4,
+        }),
+        remote({
+          id: "huge",
+          filename: "movie.bin",
+          size: 11 * 1024 * 1024,
+        }),
+        remote({ id: "fail", filename: "missing.pdf", size: 4 }),
+        remote({ id: "ok-2", filename: "receipt.pdf", size: 4 }),
+      ],
+      fetcher,
+    );
+    expect(result).toEqual({
+      added: 2,
+      skippedLimit: 1,
+      failed: ["missing.pdf"],
+    });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(draft.attachments).toEqual([
+      { filename: "notes.txt", content: "dGVzdA==", contentType: "text/plain" },
+      {
+        filename: "receipt.pdf",
+        content: "dGVzdA==",
+        contentType: "application/pdf",
+      },
+    ]);
+    expect(queue.loading.value).toBe(false);
+  });
+
+  it("aborts in-flight forwarded attachment fetches when the draft is cancelled", async () => {
+    const pending = deferred<string>();
+    let signal: AbortSignal | undefined;
+    let draft = { attachments: [] as ComposeAttachment[] };
+    const queue = createAttachmentQueue(() => draft);
+    const loading = queue.addRemote([remote()], async (_attachment, s) => {
+      signal = s;
+      return pending.promise;
+    });
+    expect(queue.loading.value).toBe(true);
+    await Promise.resolve();
+    queue.cancel();
+    expect(signal?.aborted).toBe(true);
+    draft = { attachments: [] };
+    pending.resolve("dGVzdA==");
+    await loading;
+    expect(draft.attachments).toEqual([]);
+    expect(queue.loading.value).toBe(false);
   });
 });

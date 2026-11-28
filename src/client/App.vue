@@ -596,6 +596,23 @@ function startCompose(mode: ComposeMode = "new") {
     }
   }
   composeOpen.value = true;
+  if (mode === "forward" && selected?.attachments.length) {
+    void attachmentQueue.addRemote(selected.attachments).then((result) => {
+      if (result.failed.length) {
+        notify(
+          t("compose.forwardAttachmentsFailed", {
+            count: result.failed.length,
+          }),
+        );
+      } else if (result.skippedLimit > 0) {
+        notify(
+          t("compose.forwardAttachmentsSkipped", {
+            count: result.skippedLimit,
+          }),
+        );
+      }
+    });
+  }
   void nextTick(() =>
     document
       .getElementById(
@@ -1564,7 +1581,13 @@ onUnmounted(() => {
             :placeholder="t('compose.bodyPlaceholder')"
           ></UTextarea>
           <div class="compose-attachments">
-            <p v-if="composeMode === 'forward'" class="text-xs text-muted mb-3">
+            <p
+              v-if="
+                composeMode === 'forward' &&
+                (compose.attachments.length || attachmentsLoading)
+              "
+              class="text-xs text-muted mb-3"
+            >
               {{ t("ui.forwardBodyHint") }}
             </p>
             <label

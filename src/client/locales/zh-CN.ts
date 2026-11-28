@@ -63,7 +63,7 @@ export default {
     },
     continueConversation: "继续联系收件人",
     forwardBodyHint:
-      "仅转发正文，原邮件附件不会自动带入。需要时请下载后重新添加。",
+      "符合 10 个 / 10 MiB 限制的原邮件附件已自动带入，发送前可按需移除。",
 
     existingDraft:
       "你还有一封正在编辑的邮件，请先完成或放弃草稿，再回复其他邮件。",
@@ -200,7 +200,7 @@ export default {
     attachments: "附件 · {count}",
     attachmentSize: "{size} KiB",
     reply: "回复",
-    forward: "转发正文",
+    forward: "转发",
     opening: "正在打开邮件…",
     select: "选择一封邮件",
     selectHint: "从左侧列表中打开邮件，查看完整内容。",
@@ -259,7 +259,7 @@ export default {
     deleteConfirm: "确认删除？有邮件的邮箱不能删除，请改为禁用。",
     deleted: "已删除",
     forwardHint:
-      "{email}：目标需在 Cloudflare Email Routing 验证，留空可关闭转发。",
+      "{email}：转发目标须先在 Cloudflare Email Routing → Destination addresses 中添加并完成验证，否则转发会失败（原邮件仍保存在 Folio）。留空可关闭转发。",
     forwardTo: "转发目标",
     saveForward: "保存转发",
     forwardUpdated: "转发设置已更新",
@@ -309,6 +309,10 @@ export default {
     required: "请填写发件邮箱、收件人和正文",
     attachmentLimit: "最多 10 个附件，总计不超过 10 MiB",
     fileError: "无法读取 {name}",
+    forwardAttachmentsSkipped:
+      "有 {count} 个原邮件附件超出 10 个或 10 MiB 限制，已跳过。",
+    forwardAttachmentsFailed:
+      "有 {count} 个原邮件附件读取失败，需要时请手动下载后添加。",
     original: "原邮件",
     date: "日期",
     replyAll: "回复全部",

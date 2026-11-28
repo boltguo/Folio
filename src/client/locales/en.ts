@@ -64,7 +64,7 @@ const en = {
     },
     continueConversation: "Contact recipients again",
     forwardBodyHint:
-      "Only the message body is forwarded. Download and attach any original files you want to include.",
+      "Original attachments within the 10-file / 10 MiB limit are included automatically. Remove any you do not need.",
 
     existingDraft:
       "You already have an open draft. Finish or discard it before replying to another message.",
@@ -207,7 +207,7 @@ const en = {
     attachments: "Attachments · {count}",
     attachmentSize: "{size} KiB",
     reply: "Reply",
-    forward: "Forward body",
+    forward: "Forward",
     opening: "Opening message…",
     select: "Select a message",
     selectHint: "Open a message from the list to read it.",
@@ -269,7 +269,7 @@ const en = {
       "Delete this item? Mailboxes containing mail cannot be deleted; disable them instead.",
     deleted: "Deleted",
     forwardHint:
-      "{email}: verify the destination in Cloudflare Email Routing. Leave it blank to turn forwarding off.",
+      "{email}: add and verify the destination under Cloudflare Email Routing → Destination addresses first, otherwise forwarding fails (mail is still saved in Folio). Leave blank to turn forwarding off.",
     forwardTo: "Forwarding destination",
     saveForward: "Save forwarding",
     forwardUpdated: "Forwarding settings updated",
@@ -325,6 +325,10 @@ const en = {
     required: "Choose a sender, enter a recipient and write a message.",
     attachmentLimit: "Up to 10 attachments, totalling 10 MiB",
     fileError: "Could not read {name}",
+    forwardAttachmentsSkipped:
+      "Skipped {count} original attachment(s) that exceed the 10-file / 10 MiB limit.",
+    forwardAttachmentsFailed:
+      "Could not load {count} original attachment(s). Download and attach them manually if needed.",
     original: "Original message",
     date: "Date",
     replyAll: "Reply all",
