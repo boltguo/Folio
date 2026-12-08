@@ -622,13 +622,21 @@ function startCompose(mode: ComposeMode = "new") {
       }
     });
   }
-  void nextTick(() =>
-    document
-      .getElementById(
-        !compose.value.mailboxId ? "sender" : replying ? "compose-body" : "to",
-      )
-      ?.focus(),
-  );
+  void nextTick(() => {
+    const targetId = !compose.value.mailboxId
+      ? "sender"
+      : replying
+        ? "compose-body"
+        : "to";
+    const element = document.getElementById(targetId);
+    if (element instanceof HTMLTextAreaElement) {
+      element.focus();
+      element.setSelectionRange(0, 0);
+      element.scrollTop = 0;
+    } else {
+      element?.focus();
+    }
+  });
 }
 async function closeCompose() {
   if (sending.value || draftBusy.value) return;
@@ -1645,9 +1653,10 @@ onUnmounted(() => {
           </div>
           <UTextarea
             :rows="9"
+            variant="none"
             :ui="{
               root: 'items-stretch',
-              base: 'resize-none ring-0 focus-visible:ring-0 p-5',
+              base: 'resize-none rounded-none ring-0 focus-visible:ring-0 focus-visible:outline-none p-5',
             }"
             id="compose-body"
             v-model="compose.text"
