@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
+import { reactive } from "vue";
 import {
   createDraftPersistence,
   DraftConflictError,
   DraftNotSavedError,
   emptyDraft,
   indexedDraftStorage,
+  plainDraft,
   sendPersistedDraft,
   type DraftSnapshot,
   type DraftStorage,
@@ -264,6 +266,42 @@ describe("local draft IndexedDB storage", () => {
     const submit = vi.fn();
     await expect(
       sendPersistedDraft(snapshot(), drafts.save, submit),
+    ).rejects.toBeInstanceOf(DraftNotSavedError);
+    expect(submit).not.toHaveBeenCalled();
+  });
+});
+
+describe("reactive drafts with a folded quote", () => {
+  const quoted = () =>
+    reactive({
+      ...snapshot().draft,
+      quote: {
+        kind: "reply" as const,
+        header: ["On Today, A wrote:"],
+        text: "Original",
+        html: "<p>Original</p>",
+      },
+    });
+  it("copies the reactive quote so the draft can be cloned and saved", async () => {
+    const draft = plainDraft(quoted());
+    expect(structuredClone(draft).quote).toEqual({
+      kind: "reply",
+      header: ["On Today, A wrote:"],
+      text: "Original",
+      html: "<p>Original</p>",
+    });
+    const store = storage();
+    await store.write(0, { ...snapshot(), draft });
+    expect((await store.read()).snapshot?.draft.quote?.text).toBe("Original");
+  });
+  it("reports an uncloneable snapshot as not saved instead of locking the send", async () => {
+    const submit = vi.fn();
+    await expect(
+      sendPersistedDraft(
+        { ...snapshot(), draft: quoted() },
+        async () => true,
+        submit,
+      ),
     ).rejects.toBeInstanceOf(DraftNotSavedError);
     expect(submit).not.toHaveBeenCalled();
   });

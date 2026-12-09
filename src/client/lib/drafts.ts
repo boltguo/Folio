@@ -34,6 +34,16 @@ export const emptyDraft = (): ComposeDraft => ({
   idempotencyKey: crypto.randomUUID(),
 });
 
+/** Copy a (possibly reactive) draft into plain objects for structured cloning. */
+export function plainDraft(draft: ComposeDraft): ComposeDraft {
+  const quote = draft.quote;
+  return {
+    ...draft,
+    attachments: draft.attachments.map((file) => ({ ...file })),
+    quote: quote ? { ...quote, header: [...quote.header] } : null,
+  };
+}
+
 export interface DraftSnapshot {
   version: 1;
   draft: ComposeDraft;
@@ -73,8 +83,10 @@ export async function sendPersistedDraft<T>(
   save: (snapshot: DraftSnapshot) => Promise<boolean>,
   submit: (draft: ComposeDraft) => Promise<T>,
 ): Promise<T> {
-  const locked = structuredClone({ ...snapshot, locked: true });
+  let locked: DraftSnapshot;
   try {
+    // Nothing was submitted yet: a copy failure must not lock the composer.
+    locked = structuredClone({ ...snapshot, locked: true });
     if (!(await save(locked))) throw new DraftNotSavedError();
   } catch {
     throw new DraftNotSavedError();

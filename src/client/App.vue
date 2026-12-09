@@ -63,6 +63,7 @@ import {
   createDraftPersistence,
   DraftNotSavedError,
   emptyDraft,
+  plainDraft,
   sendPersistedDraft,
   type DraftSnapshot,
 } from "./lib/drafts";
@@ -266,10 +267,7 @@ function notify(message: string) {
 function draftSnapshot(): DraftSnapshot {
   return {
     version: 1,
-    draft: {
-      ...compose.value,
-      attachments: compose.value.attachments.map((file) => ({ ...file })),
-    },
+    draft: plainDraft(compose.value),
     mode: composeMode.value,
     showCc: showCc.value,
     showBcc: showBcc.value,
