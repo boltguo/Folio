@@ -46,12 +46,13 @@ import {
   del,
 } from "./lib/api";
 import {
-  quoteMessage,
+  buildQuote,
   replyAllRecipients,
   replyRecipients,
   replyThreadHeaders,
   type ComposeMode,
 } from "./lib/compose";
+import { composeBodies, quoteText } from "../shared/quote";
 import { AttachmentError, createAttachmentQueue } from "./lib/attachments";
 import {
   inspectMailHtml,
@@ -119,6 +120,10 @@ const compose = ref(emptyCompose()),
   sendLocked = ref(false),
   retrying = ref(false);
 const composeMode = ref<ComposeMode>("new");
+const quoteExpanded = ref(false);
+const quotePreview = computed(() =>
+  compose.value.quote ? quoteText(compose.value.quote) : "",
+);
 const attachmentQueue = createAttachmentQueue(() => compose.value);
 const attachmentsLoading = attachmentQueue.loading;
 const draftPersistence = createDraftPersistence();
@@ -230,6 +235,7 @@ const emailDocument = computed(() =>
   mailDocument(store.selected?.body_html || "", {
     allowRemoteImages: showRemoteImages.value,
     inlineImages: inlineImages.value,
+    quoteToggleLabel: t("mail.toggleQuoted"),
   }),
 );
 const forwardingMailbox = ref<Mailbox | null>(null),
@@ -560,6 +566,7 @@ function startCompose(mode: ComposeMode = "new") {
   sendLocked.value = false;
   showCc.value = false;
   showBcc.value = false;
+  quoteExpanded.value = false;
   const selected = store.selected;
   const replying = mode === "reply" || mode === "replyAll";
   if ((replying || mode === "forward") && selected) {
@@ -573,10 +580,12 @@ function startCompose(mode: ComposeMode = "new") {
     )
       ? selected.subject
       : `${replying ? "Re" : "Fwd"}: ${selected.subject}`;
-    compose.value.text = quoteMessage(
+    compose.value.quote = buildQuote(
       selected,
+      replying ? "reply" : "forward",
       {
-        original: t("compose.original"),
+        wrote: (name, time) => t("compose.wrote", { name, time }),
+        forwarded: t("compose.forwarded"),
         from: t("compose.from"),
         date: t("compose.date"),
         to: t("compose.to"),
@@ -588,6 +597,7 @@ function startCompose(mode: ComposeMode = "new") {
         timeStyle: "short",
       }).format(new Date(selected.received_at * 1000)),
     );
+    quoteExpanded.value = mode === "forward";
     if (replying) {
       const recipients =
         mode === "replyAll"
@@ -637,6 +647,14 @@ function startCompose(mode: ComposeMode = "new") {
       element?.focus();
     }
   });
+}
+/** Inline the quote as editable `>` text, e.g. to trim it or reply inline. */
+function editQuote() {
+  const quote = compose.value.quote;
+  if (!quote) return;
+  const own = compose.value.text.replace(/\s+$/, "");
+  compose.value.text = `${own ? `${own}\n\n` : "\n\n"}${quoteText(quote)}`;
+  compose.value.quote = null;
 }
 async function closeCompose() {
   if (sending.value || draftBusy.value) return;
@@ -703,7 +721,7 @@ async function send() {
   if (
     !compose.value.mailboxId ||
     !compose.value.to.trim() ||
-    !compose.value.text.trim()
+    (!compose.value.text.trim() && !compose.value.quote)
   ) {
     notify(t("compose.required"));
     document
@@ -743,7 +761,7 @@ async function send() {
           cc: addresses(draft.cc),
           bcc: addresses(draft.bcc),
           subject: draft.subject,
-          text: draft.text,
+          ...composeBodies(draft.text, draft.quote),
           attachments: draft.attachments,
           inReplyTo: draft.inReplyTo || undefined,
           references: draft.references || undefined,
@@ -896,6 +914,7 @@ watch(
     compose.value.inReplyTo,
     compose.value.references,
     compose.value.attachments,
+    compose.value.quote,
   ],
   () => {
     if (!draftSuspended && !sendLocked.value && !sending.value)
@@ -1664,6 +1683,47 @@ onUnmounted(() => {
             :aria-label="t('mail.body')"
             :placeholder="t('compose.bodyPlaceholder')"
           ></UTextarea>
+          <div v-if="compose.quote" class="compose-quote">
+            <div class="compose-quote-actions">
+              <button
+                type="button"
+                class="quote-toggle"
+                :aria-expanded="quoteExpanded"
+                :title="
+                  t(quoteExpanded ? 'compose.hideQuote' : 'compose.showQuote')
+                "
+                :aria-label="
+                  t(quoteExpanded ? 'compose.hideQuote' : 'compose.showQuote')
+                "
+                @click="quoteExpanded = !quoteExpanded"
+              >
+                •••
+              </button>
+              <UButton
+                color="neutral"
+                variant="link"
+                size="xs"
+                type="button"
+                :disabled="sending || sendLocked"
+                @click="editQuote"
+              >
+                {{ t("compose.editQuote") }}
+              </UButton>
+              <UButton
+                color="neutral"
+                variant="link"
+                size="xs"
+                type="button"
+                :disabled="sending || sendLocked"
+                @click="compose.quote = null"
+              >
+                {{ t("compose.removeQuote") }}
+              </UButton>
+            </div>
+            <pre v-if="quoteExpanded" class="compose-quote-preview">{{
+              quotePreview
+            }}</pre>
+          </div>
           <div class="compose-attachments">
             <p
               v-if="

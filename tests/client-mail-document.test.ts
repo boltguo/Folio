@@ -6,6 +6,7 @@ import {
   mailDocument,
   mailSandbox,
   normalizeContentId,
+  splitQuotedText,
   type MailDocumentOptions,
 } from "../src/client/lib/mail-document";
 
@@ -209,5 +210,104 @@ describe("email images", () => {
     expect(loaded).toEqual({
       "qr@example.net": "data:image/png;base64,iVBORw==",
     });
+  });
+});
+
+describe("quoted history", () => {
+  const label = "Show or hide quoted text";
+  const folded = (html: string) => render(html, { quoteToggleLabel: label });
+
+  it("folds a Gmail quote after the new content into a script-free toggle", () => {
+    const document = folded(
+      '<div dir="ltr">Sounds good</div><br><div class="gmail_quote"><div class="gmail_attr">On Mon, A wrote:<br></div><blockquote class="gmail_quote">Earlier</blockquote></div>',
+    );
+    const details = document.querySelector("details.folio-quote")!;
+    expect(details).toBeTruthy();
+    expect(details.hasAttribute("open")).toBe(false);
+    expect(details.querySelector("summary")!.getAttribute("aria-label")).toBe(
+      label,
+    );
+    expect(details.textContent).toContain("On Mon, A wrote:");
+    expect(details.textContent).toContain("Earlier");
+    expect(details.textContent).not.toContain("Sounds good");
+    expect(document.querySelector("script")).toBeNull();
+  });
+  it("includes the Apple Mail / Thunderbird attribution before a cite blockquote", () => {
+    const document = folded(
+      '<div>Thanks</div><div class="moz-cite-prefix">On 12/8/26, B wrote:</div><blockquote type="cite">Old</blockquote>',
+    );
+    const details = document.querySelector("details.folio-quote")!;
+    expect(details.textContent).toContain("B wrote:");
+    expect(details.textContent).toContain("Old");
+    const appleDocument = folded(
+      '<div>Reply</div><div>On Dec 8, C wrote:</div><blockquote type="cite"><div>Older</div></blockquote>',
+    );
+    expect(
+      appleDocument.querySelector("details.folio-quote")!.textContent,
+    ).toContain("C wrote:");
+  });
+  it("folds everything from Outlook's reply header to the end", () => {
+    const document = folded(
+      '<div>New</div><div id="appendonsend"></div><hr><div id="divRplyFwdMsg"><b>From:</b> D</div><div>Original body</div>',
+    );
+    const details = document.querySelector("details.folio-quote")!;
+    expect(details.querySelector("hr")).toBeTruthy();
+    expect(details.textContent).toContain("Original body");
+    expect(document.body.textContent).toContain("New");
+    expect(details.textContent).not.toContain("New");
+  });
+  it("leaves forwards, quote-only mail and disabled rendering untouched", () => {
+    expect(
+      folded(
+        '<div>FYI</div><div class="gmail_quote"><div class="gmail_attr">---------- Forwarded message ---------<br>From: E</div><div>Forwarded body</div></div>',
+      ).querySelector("details"),
+    ).toBeNull();
+    expect(
+      folded('<blockquote type="cite">Only a quote</blockquote>').querySelector(
+        "details",
+      ),
+    ).toBeNull();
+    expect(
+      render(
+        '<div>New</div><blockquote type="cite">Old</blockquote>',
+      ).querySelector("details"),
+    ).toBeNull();
+  });
+});
+
+describe("plain-text quoted history", () => {
+  it("splits a trailing > block with its attribution", () => {
+    expect(
+      splitQuotedText(
+        "Sounds good.\n\nOn Mon, Dec 8, 2026 at 7:00 PM Alice <\nalice@example.net> wrote:\n> Hi\n>\n>> older\n",
+      ),
+    ).toEqual({
+      body: "Sounds good.",
+      quote:
+        "On Mon, Dec 8, 2026 at 7:00 PM Alice <\nalice@example.net> wrote:\n> Hi\n>\n>> older",
+    });
+    expect(
+      splitQuotedText("好的\n\nAlice 于 2026年12月8日 写道：\n> 你好")?.quote,
+    ).toBe("Alice 于 2026年12月8日 写道：\n> 你好");
+  });
+  it("recognizes legacy Folio and Outlook separators", () => {
+    expect(
+      splitQuotedText("Reply\n\n--- 原邮件 ---\nFrom: A\n\nBody")?.body,
+    ).toBe("Reply");
+    expect(
+      splitQuotedText(
+        "Reply\n\n________________________________\nFrom: A\nSent: Today\n\nBody",
+      )?.quote.startsWith("____"),
+    ).toBe(true);
+  });
+  it("does not fold inline replies, forwards or quote-only text", () => {
+    expect(
+      splitQuotedText("> question\nanswer\n> question 2\nanswer 2"),
+    ).toBeNull();
+    expect(
+      splitQuotedText("FYI\n\n---------- Forwarded message ---------\nBody"),
+    ).toBeNull();
+    expect(splitQuotedText("> only quoted")).toBeNull();
+    expect(splitQuotedText("Just text")).toBeNull();
   });
 });

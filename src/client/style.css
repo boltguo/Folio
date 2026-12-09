@@ -260,6 +260,43 @@
     padding: 20px;
     line-height: 1.8;
   }
+  .compose-quote {
+    padding: 0 20px 10px;
+  }
+  .compose-quote-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .quote-toggle {
+    padding: 0 8px;
+    border-radius: 9999px;
+    background: var(--ui-bg-accented);
+    color: var(--ui-text-muted);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 16px;
+    letter-spacing: 1px;
+    cursor: pointer;
+  }
+  .quote-toggle:hover {
+    color: var(--ui-text);
+  }
+  .quote-toggle:focus-visible {
+    outline: 2px solid var(--ui-primary);
+    outline-offset: 2px;
+  }
+  .compose-quote-preview {
+    margin-top: 8px;
+    max-height: 180px;
+    overflow: auto;
+    padding-left: 10px;
+    border-left: 2px solid var(--ui-border-accented);
+    color: var(--ui-text-muted);
+    font: 12px/1.7 var(--font-sans, sans-serif);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   .compose-attachments {
     padding: 10px 20px;
     max-height: 130px;

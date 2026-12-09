@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import UDashboardPanel from "@nuxt/ui/components/DashboardPanel.vue";
 import UButton from "@nuxt/ui/components/Button.vue";
@@ -12,7 +12,7 @@ import DeliveryStatus from "./DeliveryStatus.vue";
 import { Star, Paperclip, Inbox, Download } from "lucide-vue-next";
 import { useMailStore } from "../stores/mail";
 import type { ComposeMode } from "../lib/compose";
-import { mailSandbox } from "../lib/mail-document";
+import { mailSandbox, splitQuotedText } from "../lib/mail-document";
 defineProps<{
   emailDocument: string;
   retrying: boolean;
@@ -29,6 +29,17 @@ const emit = defineEmits<{
 const store = useMailStore();
 const { t, locale } = useI18n();
 const message = computed(() => store.selected);
+// Plain-text mail: fold the quoted history below the new content.
+const textParts = computed(() =>
+  message.value?.body_html || !message.value?.body_text
+    ? null
+    : splitQuotedText(message.value.body_text),
+);
+const quoteOpen = ref(false);
+watch(
+  () => message.value?.id,
+  () => (quoteOpen.value = false),
+);
 const index = computed(() =>
   store.messages.findIndex((m) => m.id === message.value?.id),
 );
@@ -314,7 +325,25 @@ const size = (bytes: number) =>
           />
           <pre
             class="whitespace-pre-wrap break-words font-sans text-sm leading-7 text-toned"
-            >{{ message.body_text || t("mail.noBody") }}</pre>
+            >{{
+              textParts ? textParts.body : message.body_text || t("mail.noBody")
+            }}</pre>
+          <template v-if="textParts">
+            <button
+              type="button"
+              class="quote-toggle mt-2"
+              :aria-expanded="quoteOpen"
+              :title="t('mail.toggleQuoted')"
+              :aria-label="t('mail.toggleQuoted')"
+              @click="quoteOpen = !quoteOpen"
+            >
+              •••
+            </button>
+            <pre
+              v-if="quoteOpen"
+              class="whitespace-pre-wrap break-words font-sans text-sm leading-7 text-muted mt-2"
+              >{{ textParts.quote }}</pre>
+          </template>
           <div v-if="message.attachments.length" class="mt-6 space-y-2">
             <p class="text-xs font-medium">
               {{ t("mail.attachments", { count: message.attachments.length }) }}
