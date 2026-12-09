@@ -1,4 +1,5 @@
 import type { MessageDetail } from "../../shared/types";
+import { prefixQuoted, type ComposeQuote } from "../../shared/quote";
 
 export type ComposeMode = "new" | "reply" | "replyAll" | "forward";
 
@@ -53,6 +54,17 @@ export function htmlToPlainText(html: string): string {
   content
     .querySelectorAll("script, style, head, title, noscript, iframe, object")
     .forEach((node) => node.remove());
+  // Innermost first, so nested quotes become "> >" in the text alternative.
+  Array.from(content.querySelectorAll("blockquote"))
+    .reverse()
+    .forEach((node) => {
+      const inner = htmlToPlainText(node.innerHTML);
+      node.replaceWith(
+        content.ownerDocument.createTextNode(
+          inner ? `\n${prefixQuoted(inner)}\n\n` : "",
+        ),
+      );
+    });
   content.querySelectorAll("a[href]").forEach((link) => {
     const href = link.getAttribute("href") || "";
     if (/^(https?:|mailto:)/i.test(href) && link.textContent?.trim() !== href)
@@ -76,20 +88,69 @@ export function htmlToPlainText(html: string): string {
     .trim();
 }
 
-export function quoteMessage(
+const removedQuoteSelectors =
+  "script, style, link, meta, base, title, head, noscript, iframe, frame, frameset, object, embed, applet, input, button, select, textarea, template";
+
+/**
+ * Prepare an original HTML body for quoting in an outgoing message: keep its
+ * formatting, but drop active content, page-level styles and `cid:` images
+ * whose parts are not re-attached.
+ */
+export function quotableHtml(html: string): string {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const content = template.content;
+  const owner = content.ownerDocument;
+  content
+    .querySelectorAll(removedQuoteSelectors)
+    .forEach((node) => node.remove());
+  content
+    .querySelectorAll("form")
+    .forEach((form) => form.replaceWith(...Array.from(form.childNodes)));
+  content.querySelectorAll("*").forEach((element) => {
+    for (const { name, value } of Array.from(element.attributes)) {
+      const lower = name.toLowerCase();
+      if (
+        lower.startsWith("on") ||
+        (["href", "src", "xlink:href", "action", "formaction"].includes(
+          lower,
+        ) &&
+          /^\s*(?:javascript|vbscript|data:text)/i.test(value))
+      )
+        element.removeAttribute(name);
+    }
+  });
+  content.querySelectorAll("img").forEach((image) => {
+    if (/^\s*cid:/i.test(image.getAttribute("src") || ""))
+      image.replaceWith(owner.createTextNode(image.getAttribute("alt") || ""));
+  });
+  const holder = owner.createElement("div");
+  holder.appendChild(content);
+  return holder.textContent?.trim() || holder.querySelector("img")
+    ? holder.innerHTML.trim()
+    : "";
+}
+
+export interface QuoteLabels {
+  /** Reply attribution, e.g. "On {time}, {name} wrote:". */
+  wrote: (sender: string, date: string) => string;
+  forwarded: string;
+  from: string;
+  date: string;
+  to: string;
+  cc: string;
+  subject: string;
+}
+
+export function buildQuote(
   message: MessageDetail,
-  labels: {
-    original: string;
-    from: string;
-    date: string;
-    to: string;
-    cc: string;
-    subject: string;
-  },
+  kind: ComposeQuote["kind"],
+  labels: QuoteLabels,
   formattedDate: string,
   extractHtml = htmlToPlainText,
-): string {
-  const body = message.body_text?.trim()
+  cleanHtml = quotableHtml,
+): ComposeQuote {
+  const text = message.body_text?.trim()
     ? message.body_text
     : message.body_html
       ? extractHtml(message.body_html)
@@ -97,17 +158,25 @@ export function quoteMessage(
   const sender = message.from_name
     ? `${message.from_name} <${message.from_address}>`
     : message.from_address;
-  const headers = [
-    `--- ${labels.original} ---`,
-    `${labels.from}: ${sender}`,
-    `${labels.date}: ${formattedDate}`,
-    `${labels.to}: ${message.to_addresses.join(", ")}`,
-    ...(message.cc_addresses.length
-      ? [`${labels.cc}: ${message.cc_addresses.join(", ")}`]
-      : []),
-    `${labels.subject}: ${message.subject}`,
-  ];
-  return `\n\n${headers.join("\n")}\n\n${body}`;
+  const header =
+    kind === "reply"
+      ? [labels.wrote(sender, formattedDate)]
+      : [
+          `---------- ${labels.forwarded} ---------`,
+          `${labels.from}: ${sender}`,
+          `${labels.date}: ${formattedDate}`,
+          `${labels.subject}: ${message.subject}`,
+          `${labels.to}: ${message.to_addresses.join(", ")}`,
+          ...(message.cc_addresses.length
+            ? [`${labels.cc}: ${message.cc_addresses.join(", ")}`]
+            : []),
+        ];
+  return {
+    kind,
+    header,
+    text,
+    html: message.body_html ? cleanHtml(message.body_html) : "",
+  };
 }
 
 const messageIds = (value: string | null) =>

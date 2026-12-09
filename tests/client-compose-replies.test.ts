@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseHTML } from "linkedom";
 import {
-  quoteMessage,
+  buildQuote,
   htmlToPlainText,
+  quotableHtml,
   replyAllRecipients,
   replyThreadHeaders,
 } from "../src/client/lib/compose";
@@ -97,43 +98,63 @@ describe("reply all", () => {
 
 describe("quoted mail", () => {
   const labels = {
-    original: "Original message",
+    wrote: (name: string, time: string) => `On ${time}, ${name} wrote:`,
+    forwarded: "Forwarded message",
     from: "From",
     date: "Date",
     to: "To",
     cc: "Cc",
     subject: "Subject",
   };
-  it("uses the HTML fallback for HTML-only mail and includes ordinary original headers without Bcc", () => {
+  const keep = (html: string) => html;
+  it("uses the HTML fallback for HTML-only mail and a conventional reply attribution", () => {
     const convert = vi.fn(() => "Invoice total: 12.00\nPayment due tomorrow");
-    const quote = quoteMessage(
+    const quote = buildQuote(
       message({
         body_text: "",
         body_html: "<p>Invoice total: 12.00</p><p>Payment due tomorrow</p>",
       }),
+      "reply",
       labels,
       "Nov 13, 2026",
       convert,
+      keep,
     );
     expect(convert).toHaveBeenCalledWith(
       "<p>Invoice total: 12.00</p><p>Payment due tomorrow</p>",
     );
-    expect(quote).toContain("Invoice total: 12.00\nPayment due tomorrow");
-    expect(quote).toContain("From: Author <author@example.net>");
-    expect(quote).toContain("Date: Nov 13, 2026");
-    expect(quote).toContain("Subject: A shared topic");
-    expect(quote).not.toContain("private@example.net");
+    expect(quote).toEqual({
+      kind: "reply",
+      header: ["On Nov 13, 2026, Author <author@example.net> wrote:"],
+      text: "Invoice total: 12.00\nPayment due tomorrow",
+      html: "<p>Invoice total: 12.00</p><p>Payment due tomorrow</p>",
+    });
+  });
+  it("adds ordinary forwarded headers without Bcc", () => {
+    const quote = buildQuote(message(), "forward", labels, "Today");
+    expect(quote.header).toEqual([
+      "---------- Forwarded message ---------",
+      "From: Author <author@example.net>",
+      "Date: Today",
+      "Subject: A shared topic",
+      "To: me@personal.example, Colleague@example.net",
+      "Cc: me@work.example, colleague@example.net, friend@example.net",
+    ]);
+    expect(quote.header.join("\n")).not.toContain("private@example.net");
+    expect(quote.html).toBe("");
   });
   it("keeps a provided text alternative instead of deriving a new one", () => {
     const convert = vi.fn();
     expect(
-      quoteMessage(
+      buildQuote(
         message({ body_html: "<p>HTML</p>" }),
+        "reply",
         labels,
         "Today",
         convert,
-      ),
-    ).toContain("Plain original content");
+        keep,
+      ).text,
+    ).toBe("Plain original content");
     expect(convert).not.toHaveBeenCalled();
   });
   it("extracts actual HTML-only content, paragraph breaks, entities and links without scripts or remote images", () => {
@@ -151,12 +172,45 @@ describe("quoted mail", () => {
     expect(text).not.toContain("doNotQuote");
     expect(text).not.toContain("display:none");
     expect(
-      quoteMessage(
+      buildQuote(
         message({ body_text: null, body_html: html }),
+        "reply",
         labels,
         "Today",
-      ),
-    ).toContain(text);
+      ).text,
+    ).toBe(text);
+  });
+  it("renders nested HTML blockquotes as nested > prefixes in the text alternative", () => {
+    vi.stubGlobal(
+      "document",
+      parseHTML("<!doctype html><html><body></body></html>").document,
+    );
+    const text = htmlToPlainText(
+      "<div>Latest reply</div><div>On Mon, B wrote:</div><blockquote>Second<blockquote>First</blockquote></blockquote>",
+    );
+    expect(text).toContain("Latest reply");
+    expect(text).toContain("> Second");
+    expect(text).toContain(">> First");
+  });
+  it("keeps original formatting for quoting but drops active content and unattached cid images", () => {
+    vi.stubGlobal(
+      "document",
+      parseHTML("<!doctype html><html><body></body></html>").document,
+    );
+    const html = quotableHtml(
+      '<html><head><style>body{color:red}</style></head><body><p style="color:#333" onclick="steal()">Hello <b>there</b></p><a href="javascript:alert(1)">bad</a><img src="cid:logo@x" alt="Logo"><img src="https://img.example/a.png"><script>bad()</script><form action="https://x"><span>kept</span><input name="q"></form></body></html>',
+    );
+    expect(html).toContain('<p style="color:#333">Hello <b>there</b></p>');
+    expect(html).not.toContain("onclick");
+    expect(html).not.toContain("javascript:");
+    expect(html).not.toContain("cid:");
+    expect(html).toContain("Logo");
+    expect(html).toContain("https://img.example/a.png");
+    expect(html).not.toContain("bad()");
+    expect(html).not.toContain("color:red");
+    expect(html).toContain("<span>kept</span>");
+    expect(html).not.toContain("<input");
+    expect(quotableHtml("<style>p{}</style>  ")).toBe("");
   });
 });
 

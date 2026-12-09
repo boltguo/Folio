@@ -169,6 +169,7 @@ const en = {
     search: "Search mail",
     searchPlaceholder: "Search subject, people, preview or attachment names…",
     downloadOriginal: "Download original email (.eml)",
+    toggleQuoted: "Show or hide quoted text",
     filterDomain: "Filter by domain",
     filterMailbox: "Filter by mailbox",
     allDomains: "All domains",
@@ -372,7 +373,12 @@ const en = {
       "Skipped {count} original attachment(s) that exceed the 10-file / 10 MiB limit.",
     forwardAttachmentsFailed:
       "Could not load {count} original attachment(s). Download and attach them manually if needed.",
-    original: "Original message",
+    wrote: "On {time}, {name} wrote:",
+    forwarded: "Forwarded message",
+    showQuote: "Show quoted text",
+    hideQuote: "Hide quoted text",
+    editQuote: "Edit quoted text",
+    removeQuote: "Remove quoted text",
     date: "Date",
     replyAll: "Reply all",
     uncertainClose:

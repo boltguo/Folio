@@ -163,6 +163,7 @@ export default {
     search: "搜索邮件",
     searchPlaceholder: "搜索主题、联系人、摘要或附件名…",
     downloadOriginal: "下载原始邮件 (.eml)",
+    toggleQuoted: "显示或隐藏引用内容",
     filterDomain: "筛选域名",
     filterMailbox: "筛选邮箱",
     allDomains: "所有域名",
@@ -355,7 +356,12 @@ export default {
       "有 {count} 个原邮件附件超出 10 个或 10 MiB 限制，已跳过。",
     forwardAttachmentsFailed:
       "有 {count} 个原邮件附件读取失败，需要时请手动下载后添加。",
-    original: "原邮件",
+    wrote: "{name} 于 {time} 写道：",
+    forwarded: "转发的邮件",
+    showQuote: "显示引用内容",
+    hideQuote: "隐藏引用内容",
+    editQuote: "编辑引用内容",
+    removeQuote: "移除引用",
     date: "日期",
     replyAll: "回复全部",
     uncertainClose:

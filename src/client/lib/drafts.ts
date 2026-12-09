@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import type { ComposeAttachment } from "../../shared/types";
+import type { ComposeQuote } from "../../shared/quote";
 import type { ComposeMode } from "./compose";
 
 export interface ComposeDraft {
@@ -13,6 +14,8 @@ export interface ComposeDraft {
   inReplyTo: string;
   references: string;
   attachments: ComposeAttachment[];
+  /** Folded original message for replies/forwards, appended when sending. */
+  quote?: ComposeQuote | null;
   idempotencyKey: string;
 }
 
@@ -27,6 +30,7 @@ export const emptyDraft = (): ComposeDraft => ({
   inReplyTo: "",
   references: "",
   attachments: [],
+  quote: null,
   idempotencyKey: crypto.randomUUID(),
 });
 
@@ -104,8 +108,16 @@ function validSnapshot(value: unknown): value is DraftSnapshot {
     "references",
     "idempotencyKey",
   ] as const;
+  const quote = draft.quote;
   return (
     fields.every((field) => typeof draft[field] === "string") &&
+    (quote == null ||
+      (typeof quote === "object" &&
+        ["reply", "forward"].includes(quote.kind) &&
+        Array.isArray(quote.header) &&
+        quote.header.every((line) => typeof line === "string") &&
+        typeof quote.text === "string" &&
+        typeof quote.html === "string")) &&
     !!draft.id &&
     !!draft.idempotencyKey &&
     draft.idempotencyKey.length <= 200 &&

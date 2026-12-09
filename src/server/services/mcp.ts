@@ -4,6 +4,7 @@ import { parseList } from "../lib";
 import { emailAddress, headerText } from "../validation";
 import { baseRecipient } from "./inbound";
 import { htmlToSnippet } from "./mime";
+import { composeBodies } from "../../shared/quote";
 import { submitOutboundEmail } from "./outbound";
 import type { BearerAuth, OAuthScope } from "./oauth";
 
@@ -735,7 +736,7 @@ export async function callMcpTool(
       original.references_header,
     );
 
-    let fullText = q.text;
+    let bodies: { text: string; html?: string } = { text: q.text };
     if (q.quote_original) {
       const [textObj, htmlObj] = await Promise.all([
         original.text_object_key
@@ -752,8 +753,14 @@ export async function callMcpTool(
         const sender = original.from_name
           ? `${original.from_name} <${original.from_address}>`
           : original.from_address;
-        const isoDate = new Date(original.received_at * 1000).toISOString();
-        fullText = `${q.text}\n\n--- Original message ---\nFrom: ${sender}\nDate: ${isoDate}\nSubject: ${original.subject}\n\n${origBody}`;
+        const date = new Date(original.received_at * 1000).toUTCString();
+        // Conventional attribution + `>` quote, with a foldable HTML part.
+        bodies = composeBodies(q.text, {
+          kind: "reply",
+          header: [`On ${date}, ${sender} wrote:`],
+          text: origBody,
+          html: "",
+        });
       }
     }
 
@@ -765,7 +772,7 @@ export async function callMcpTool(
         cc,
         bcc: [],
         subject,
-        text: fullText,
+        ...bodies,
         inReplyTo: thread.inReplyTo || undefined,
         references: thread.references || undefined,
       },
